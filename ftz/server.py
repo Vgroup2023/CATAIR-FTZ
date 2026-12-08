@@ -211,6 +211,11 @@ def trust_proxy():
     return os.environ.get("FTZ_TRUST_PROXY", "").lower() in ("1", "true", "yes")
 
 
+def public_host():
+    """Hostname users see when a front end (e.g. Netlify) proxies to this server and the Host header differs."""
+    return (os.environ.get("FTZ_PUBLIC_HOST") or "").strip().lower() or None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "FTZ/1.0"
 
@@ -258,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             os.environ.get("FTZ_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
 
     def base_url(self):
-        return ("https" if self.secure() else "http") + "://" + (self.headers.get("Host") or "localhost")
+        return ("https" if self.secure() else "http") + "://" + (public_host() or self.headers.get("Host") or "localhost")
 
     def session_cookie(self, token, max_age):
         return f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}" + ("; Secure" if self.secure() else "")
@@ -412,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
             if method in ("POST", "PUT"):
                 origin = self.headers.get("Origin")
-                if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                if origin and urlparse(origin).netloc.lower() not in {(self.headers.get("Host") or "").lower(), public_host()}:
                     raise ApiError("cross-site request blocked", 403)
                 body = self.read_body()
             if method == "GET" and path in PUBLIC_FILES:
