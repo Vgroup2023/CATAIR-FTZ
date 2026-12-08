@@ -138,3 +138,18 @@ class TestPrerender(SiteCase):
         csp = r.getheader("Content-Security-Policy")
         self.assertIn("script-src 'self' 'inline-speculation-rules';", csp)
         self.assertNotIn("unsafe-inline'; style", csp.split("script-src")[1][:60])
+
+
+class TestPublicHost(SiteCase):
+    """A front end such as Netlify proxies requests, so Origin is its hostname while Host is the app's."""
+    def test_origin_of_the_public_host_is_accepted_only_when_configured(self):
+        body = {"zone_no": "Z1", "name": "N"}
+        s = self.start()
+        self.assertEqual(s.call("POST", "/auth/login", {"username": "owner", "password": "owner-pass-12345"},
+                                headers={"Origin": "https://ftz.example.app"})[0], 403)
+        self.site.close()
+        s = self.start(FTZ_PUBLIC_HOST="ftz.example.app")
+        st, _, _ = s.call("POST", "/auth/login", {"username": "owner", "password": "owner-pass-12345"},
+                          headers={"Origin": "https://ftz.example.app"})
+        self.assertEqual(st, 200)
+        self.assertEqual(s.call("POST", "/api/zones", body, headers={"Origin": "https://evil.example"})[0], 403)

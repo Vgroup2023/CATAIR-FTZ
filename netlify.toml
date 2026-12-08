@@ -1,0 +1,11 @@
+# Netlify is the public front door; the Python app keeps running on Fly.io.
+# Every request is proxied (status 200 rewrite) to the Fly app, so sessions, 2FA,
+# security headers and the gated JS files behave exactly as before.
+[build]
+  publish = "netlify-site"
+
+[[redirects]]
+  from = "/*"
+  to = "https://globlexus-ftz.fly.dev/:splat"
+  status = 200
+  force = true
