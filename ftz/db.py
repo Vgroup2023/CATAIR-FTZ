@@ -95,6 +95,20 @@ CREATE TABLE IF NOT EXISTS documents(
   size INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, note TEXT, uploaded_by TEXT, uploaded_at TEXT,
   voided_at TEXT, voided_by TEXT, void_reason TEXT);
 CREATE INDEX IF NOT EXISTS documents_entity ON documents(entity, entity_id);
+CREATE TABLE IF NOT EXISTS invoice_profile(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS invoices(
+  id INTEGER PRIMARY KEY, inv_no TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'draft', customer_id INTEGER,
+  bill_to_name TEXT NOT NULL, bill_to_address TEXT, bill_to_email TEXT, ship_to_address TEXT, customer_ref TEXT,
+  invoice_date TEXT NOT NULL, due_date TEXT, terms TEXT, currency TEXT NOT NULL DEFAULT 'USD',
+  seller_name TEXT, seller_address TEXT, seller_contact TEXT, seller_tax_id TEXT, payment_info TEXT, notes TEXT,
+  subtotal REAL, discount REAL, shipping REAL, tax_rate REAL, tax REAL, total REAL,
+  amount_paid REAL NOT NULL DEFAULT 0, paid_date TEXT, payment_ref TEXT, void_reason TEXT, voided_at TEXT,
+  created_by TEXT, created_at TEXT, issued_at TEXT, issued_by TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS invoice_lines(
+  id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL REFERENCES invoices(id), line_no INTEGER, lot_id INTEGER, part_no TEXT,
+  description TEXT NOT NULL, qty REAL NOT NULL, uom TEXT, unit_price REAL NOT NULL, amount REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS invoice_lines_invoice ON invoice_lines(invoice_id);
+CREATE INDEX IF NOT EXISTS invoices_status ON invoices(status, due_date);
 CREATE TABLE IF NOT EXISTS recon_runs(
   id INTEGER PRIMARY KEY, run_at TEXT, kind TEXT, run_by TEXT, issues INTEGER, summary TEXT);
 """
@@ -171,6 +185,28 @@ DROP TRIGGER IF EXISTS movements_no_update;
 CREATE TRIGGER movements_no_update BEFORE UPDATE ON movements BEGIN SELECT RAISE(ABORT, 'the inventory ledger is append-only'); END;
 DROP TRIGGER IF EXISTS movements_no_delete;
 CREATE TRIGGER movements_no_delete BEFORE DELETE ON movements BEGIN SELECT RAISE(ABORT, 'the inventory ledger is append-only'); END;
+"""
+
+
+_INV_CHANGED = " OR ".join(f"NEW.{c} IS NOT OLD.{c}" for c in pgcompat.INVOICE_LOCKED)
+TRIGGERS += f"""
+DROP TRIGGER IF EXISTS invoices_guard;
+CREATE TRIGGER invoices_guard BEFORE UPDATE ON invoices
+WHEN OLD.status<>'draft' AND (NEW.status='draft' OR {_INV_CHANGED}
+  OR (OLD.status IN ('paid','void') AND (NEW.status IS NOT OLD.status OR NEW.amount_paid IS NOT OLD.amount_paid)))
+BEGIN SELECT RAISE(ABORT, '{pgcompat.INVOICE_MSG}'); END;
+DROP TRIGGER IF EXISTS invoices_no_delete;
+CREATE TRIGGER invoices_no_delete BEFORE DELETE ON invoices WHEN OLD.status<>'draft'
+BEGIN SELECT RAISE(ABORT, 'issued invoices are kept as records: void them instead of deleting'); END;
+DROP TRIGGER IF EXISTS invoice_lines_no_insert;
+CREATE TRIGGER invoice_lines_no_insert BEFORE INSERT ON invoice_lines WHEN (SELECT status FROM invoices WHERE id=NEW.invoice_id)<>'draft'
+BEGIN SELECT RAISE(ABORT, 'the lines of an issued invoice cannot be changed'); END;
+DROP TRIGGER IF EXISTS invoice_lines_no_update;
+CREATE TRIGGER invoice_lines_no_update BEFORE UPDATE ON invoice_lines WHEN (SELECT status FROM invoices WHERE id=OLD.invoice_id)<>'draft'
+BEGIN SELECT RAISE(ABORT, 'the lines of an issued invoice cannot be changed'); END;
+DROP TRIGGER IF EXISTS invoice_lines_no_delete;
+CREATE TRIGGER invoice_lines_no_delete BEFORE DELETE ON invoice_lines WHEN (SELECT status FROM invoices WHERE id=OLD.invoice_id)<>'draft'
+BEGIN SELECT RAISE(ABORT, 'the lines of an issued invoice cannot be changed'); END;
 """
 
 

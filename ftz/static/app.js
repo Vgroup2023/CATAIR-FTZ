@@ -130,7 +130,7 @@ const MODE_OPTS = () => opts(L.modes.map((m) => [m, m]));
 /* ---------- routing ---------- */
 const NAV = [
   ["dashboard", "Dashboard"], ["sep", "Foreign-Trade Zone"], ["admissions", "e214 Admissions"], ["catair", "CATAIR FT Filing"], ["documents", "Documents"], ["permits", "e216 Permits & Activity"],
-  ["inventory", "Zone Inventory"], ["sep", "Bonded movements"], ["inbonds", "In-Bond IT · TE · IE"], ["sep", "System"],
+  ["inventory", "Zone Inventory"], ["sep", "Bonded movements"], ["inbonds", "In-Bond IT · TE · IE"], ["sep", "Sales"], ["invoices", "Invoices"], ["sep", "System"],
   ["reports", "Reports"], ["integration", "Integrations & Parts"], ["setup", "Setup"], ["audit", "Audit & Export"], ["training", "Training & SOP"], ["sep", "Account"], ["account", "My Account"], ["users", "Users"],
 ];
 const VIEWS = {};
@@ -760,7 +760,7 @@ VIEWS.users = async () => {
 
 VIEWS.audit = async () => {
   const log = await get("/api/audit");
-  const ex = ["admissions", "admission_lines", "lots", "movements", "permits", "activities", "inbonds", "inbond_lines", "audit"];
+  const ex = ["admissions", "admission_lines", "lots", "movements", "permits", "activities", "inbonds", "inbond_lines", "invoices", "invoice_lines", "audit"];
   return h("div", {},
     head("Audit & Export", "Every change is recorded with the operator name. Export tables for CBP audit requests or take a full database backup."),
     h("div", { class: "bar" }, h("button", { class: "primary", onclick: async () => {

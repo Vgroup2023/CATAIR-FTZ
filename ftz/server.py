@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import auth, db, integration, pgcompat, rules, training
+from . import auth, db, integration, invoices, pgcompat, rules, training
 from . import recon
 from .auth import LIMITS
 from .db import audit
@@ -25,7 +25,7 @@ from .service import ApiError, Service
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 EXPORTS = {"admissions", "admission_lines", "lots", "movements", "permits", "activities",
-           "inbonds", "inbond_lines", "audit"}
+           "inbonds", "inbond_lines", "audit", "invoices", "invoice_lines"}
 
 
 def routes():
@@ -87,6 +87,14 @@ def routes():
     add("GET", "/api/documents", lambda s, m, b, q: s.doc_list(q.get("entity"), q.get("entity_id"), q.get("voided", "1") != "0", q.get("q")))
     add("POST", "/api/documents", lambda s, m, b, q: s.doc_upload(b))
     add("POST", r"/api/documents/(\d+)/void", lambda s, m, b, q: s.doc_void(int(m[1]), b))
+    # invoices
+    add("GET", "/api/invoices/spec", lambda s, m, b, q: s.inv_spec())
+    add("PUT", "/api/invoices/profile", lambda s, m, b, q: s.inv_save_profile(b))
+    add("GET", "/api/invoices", lambda s, m, b, q: s.inv_list(q.get("status"), q.get("q")))
+    add("POST", "/api/invoices", lambda s, m, b, q: s.inv_save(b))
+    add("GET", r"/api/invoices/(\d+)", lambda s, m, b, q: s.inv_get(int(m[1])))
+    add("PUT", r"/api/invoices/(\d+)", lambda s, m, b, q: s.inv_save(b, int(m[1])))
+    add("POST", r"/api/invoices/(\d+)/(issue|pay|void|delete|copy)", lambda s, m, b, q: s.inv_action(int(m[1]), m[2], b))
     # e216
     add("GET", "/api/permits", lambda s, m, b, q: s.list_permits())
     add("POST", "/api/permits", lambda s, m, b, q: s.save_permit(b))
@@ -132,6 +140,8 @@ def print_page(kind, svc, ident):
         body = "".join("<tr>" + "".join(f"<td>{e(r.get(c[0]))}</td>" for c in cols) + "</tr>" for r in data)
         return f"<table class=grid><tr>{head}</tr>{body}</table>"
 
+    if kind == "invoice":
+        return invoices.print_html(svc.inv_get(ident))
     parts = []
     if kind == "admission":
         a = svc.get_admission(ident)
@@ -199,7 +209,7 @@ INTEGRATION_ALLOWED = [("POST", r"/api/wms/(receipts|inventory)"), ("POST", r"/a
 PUBLIC_FILES = {"/style.css", "/auth.css", "/auth.js", "/pwa.js", "/logo.png", "/compass.png", "/favicon.png", "/manifest.webmanifest",
                 "/sw.js", "/offline.html", "/offline.js", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"}
 COOKIE = "ftz_session"
-GATED_JS = ("/app.js", "/ft.js", "/docs.js", "/training.js")           # the application code is served only to signed-in users
+GATED_JS = ("/app.js", "/ft.js", "/docs.js", "/training.js", "/invoices.js")           # the application code is served only to signed-in users
 AUDITOR_CAN_POST = {"/api/ft/check", "/api/ft/decode"}      # calculations that change nothing
 # Scripts only from this site; fonts from Google Fonts; no framing; no plug-ins. Inline styles are allowed (the UI sets some).
 CSP = ("default-src 'self'; script-src 'self' 'inline-speculation-rules'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
@@ -453,6 +463,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.admin_route(con, method, path, body, user)
                 if method != "GET" and path.startswith("/api/erp-links") and user.get("is_demo"):
                     raise ApiError("the shared demo account cannot change client ERP links", 403)   # a public login must not plant links others may click
+                if method != "GET" and path == "/api/invoices/profile" and not (user["role"] == "admin" and not user["is_demo"]):
+                    raise ApiError("only an administrator can change the company details printed on invoices", 403)
                 svc = Service(con, user["username"])
                 if method == "GET" and path.startswith("/print/"):
                     m = re.match(r"^/print/(\w+)/([^/]+)$", path)
