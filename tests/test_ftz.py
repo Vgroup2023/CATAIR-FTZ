@@ -299,6 +299,23 @@ class TestAccounts(unittest.TestCase):
         out = buf.getvalue()
         return out.split("token=")[1].strip() if "token=" in out else None
 
+    def test_reset_link_reaches_the_log_when_email_is_missing_or_fails(self):
+        from unittest import mock
+        os.environ.update(FTZ_SMTP_HOST="smtp.invalid", FTZ_BASE_URL="https://ftz.example.app")
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("FTZ_SMTP_HOST", "FTZ_BASE_URL")])
+        auth.create_user(self.con, "alice", "correct-horse-battery", "a@x.com")
+        auth.create_user(self.con, "bob", "correct-horse-battery", None)
+        self.assertTrue(self.reset_link("bob"))                    # no address on file -> logged
+        class Inline:                                              # run the mail thread synchronously
+            def __init__(self, target, daemon=None): self.target = target
+            def start(self): self.target()
+        with mock.patch.object(auth.threading, "Thread", Inline), \
+             mock.patch.object(auth.smtplib, "SMTP", side_effect=OSError("refused")):
+            self.assertTrue(self.reset_link("alice"))              # send failed -> logged
+        with mock.patch.object(auth.threading, "Thread", Inline), mock.patch.object(auth.smtplib, "SMTP") as smtp:
+            self.assertIsNone(self.reset_link("alice"))            # sent -> not written to the log
+            self.assertTrue(smtp.called)
+
     def test_password_policy(self):
         self.assertTrue(auth.policy_errors("short"))
         self.assertTrue(auth.policy_errors("password123"))
