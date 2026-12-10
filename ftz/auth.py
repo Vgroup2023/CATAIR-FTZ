@@ -223,7 +223,8 @@ def smtp_ready():
     return bool(os.environ.get("FTZ_SMTP_HOST") and os.environ.get("FTZ_BASE_URL"))
 
 
-def _send_mail(to, subject, text):
+def _send_mail(to, subject, text, fallback=None):
+    """Sends in the background. If sending fails, `fallback` (a line for the server log) is written instead."""
     def run():
         try:
             msg = EmailMessage()
@@ -237,6 +238,8 @@ def _send_mail(to, subject, text):
                 s.send_message(msg)
         except Exception as ex:
             sys.stderr.write(f"could not send reset email: {ex!r}\n")
+            if fallback:
+                sys.stderr.write(fallback)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -253,14 +256,15 @@ def start_reset(con, identifier, request_base):
     con.execute("INSERT INTO reset_tokens(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)",
                 (_digest(token), u["id"], now(), _iso(datetime.now() + timedelta(minutes=RESET_MINUTES))))
     audit(con, u["username"], "reset_requested", "user", u["id"])
+    link = (os.environ.get("FTZ_BASE_URL") or request_base).rstrip("/") + "/reset?token=" + token
+    # The log line is the owner's fallback when email is off, missing for this account, or fails to send.
+    logged = f"PASSWORD RESET LINK for '{u['username']}' (valid {RESET_MINUTES} min): {link}\n"
     if smtp_ready() and u["email"]:
-        link = os.environ["FTZ_BASE_URL"].rstrip("/") + "/reset?token=" + token
         _send_mail(u["email"], "Reset your Globlexus FTZ password",
                    f"Hello {u['username']},\n\nUse this link within {RESET_MINUTES} minutes to choose a new password:\n{link}\n\n"
-                   "If you did not ask for this, ignore this email - your password has not changed.\n")
-    elif not smtp_ready():
-        # No email configured: the link goes to the server log, which only the site owner can read.
-        sys.stderr.write(f"PASSWORD RESET LINK for '{u['username']}' (valid {RESET_MINUTES} min): {request_base}/reset?token={token}\n")
+                   "If you did not ask for this, ignore this email - your password has not changed.\n", fallback=logged)
+    else:
+        sys.stderr.write(logged)
 
 
 def complete_reset(con, token, new_password):

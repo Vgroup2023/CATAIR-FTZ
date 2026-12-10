@@ -22,7 +22,7 @@ Existing databases are upgraded automatically at start-up (new columns and safeg
 
 ## Demo login and forgotten passwords
 * **Demo:** with `FTZ_DEMO_MODE=true` the front page shows the `demo-admin` credentials. That account sees sample data, cannot change its password, manage users or download backups. Anyone on the internet can use it, so keep real data off any site that has demo mode on.
-* **Forgot password:** *Forgot your password?* on the front page issues a single-use link valid for 30 minutes. With SMTP configured it is emailed to the account's address. **Without SMTP the link is written to the server log** (Render **Logs** tab), so only the site owner can retrieve and pass it on. Reset links are never shown on the web page, and the page always answers the same way whether or not the account exists.
+* **Forgot password:** *Forgot your password?* on the front page issues a single-use link valid for 30 minutes. With SMTP configured it is emailed to the account's address. **Without SMTP, or if sending fails, the link is written to the server log** (`fly logs`), so only the site owner can retrieve and pass it on. Reset links are never shown on the web page, and the page always answers the same way whether or not the account exists.
 * Setting a new password signs that user out everywhere. Sign-in is limited to 5 wrong tries per 15 minutes.
 
 ## Option A — Render (least work)
