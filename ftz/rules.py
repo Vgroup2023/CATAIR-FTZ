@@ -23,7 +23,7 @@ INBOND_TYPES = {
     "IE": {"code": "63", "name": "Immediate Exportation"},
 }
 MODES = ["truck", "rail", "air", "vessel", "other"]
-PARTY_KINDS = ["operator", "importer", "consignee", "carrier", "broker", "surety"]
+PARTY_KINDS = ["operator", "importer", "consignee", "carrier", "broker", "surety", "customer"]
 
 HTS_RE = re.compile(r"^\d{4}\.\d{2}\.\d{4}$")
 DEFAULT_SETTINGS = {

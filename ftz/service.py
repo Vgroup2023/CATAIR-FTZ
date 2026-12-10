@@ -8,12 +8,13 @@ from .db import MOVE_FIELDS, audit, chain_hash, last_hash, next_no, now, one, ro
 from .documents import DocumentsMixin
 from .ftfiling import FtFilingMixin
 from .integration import IntegrationMixin
+from .invoices import InvoicesMixin
 from .recon import ReconMixin
 
 EPS = 1e-4
 
 
-class Service(IntegrationMixin, ReconMixin, FtFilingMixin, DocumentsMixin):
+class Service(IntegrationMixin, ReconMixin, FtFilingMixin, DocumentsMixin, InvoicesMixin):
     def __init__(self, con, user="unknown"):
         self.con, self.user = con, user or "unknown"
 

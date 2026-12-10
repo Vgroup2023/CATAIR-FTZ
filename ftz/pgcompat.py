@@ -326,6 +326,12 @@ def schema_sql(sqlite_schema, new_columns):
     return "\n".join(x for x in out if x)
 
 
+# Columns of an issued invoice that can never change (payment and void fields are the only ones that may).
+INVOICE_LOCKED = ("inv_no", "customer_id", "bill_to_name", "bill_to_address", "bill_to_email", "ship_to_address", "customer_ref", "invoice_date",
+                  "due_date", "terms", "currency", "seller_name", "seller_address", "seller_contact", "seller_tax_id", "payment_info", "notes",
+                  "subtotal", "discount", "shipping", "tax_rate", "tax", "total", "created_by", "created_at", "issued_at", "issued_by")
+INVOICE_MSG = "an issued invoice cannot be changed: record a payment, or void it and issue a corrected one"
+
 ROUND_FN = """
 CREATE OR REPLACE FUNCTION round(double precision, integer) RETURNS double precision
   LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public AS $$ SELECT round($1::numeric, $2)::double precision $$;
@@ -378,6 +384,30 @@ DROP TRIGGER IF EXISTS movements_no_update ON movements;
 CREATE TRIGGER movements_no_update BEFORE UPDATE OR DELETE ON movements FOR EACH ROW EXECUTE FUNCTION ftz_append_only('the inventory ledger is append-only');
 DROP TRIGGER IF EXISTS movements_no_truncate ON movements;
 CREATE TRIGGER movements_no_truncate BEFORE TRUNCATE ON movements FOR EACH STATEMENT EXECUTE FUNCTION ftz_append_only('the inventory ledger is append-only');
+""" + """
+CREATE OR REPLACE FUNCTION ftz_invoices_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status <> 'draft' THEN RAISE EXCEPTION 'issued invoices are kept as records: void them instead of deleting' USING ERRCODE = '23514'; END IF;
+    RETURN OLD;
+  END IF;
+  IF OLD.status <> 'draft' AND (NEW.status = 'draft' OR """ + " OR ".join(f"NEW.{c} IS DISTINCT FROM OLD.{c}" for c in INVOICE_LOCKED) + """
+     OR (OLD.status IN ('paid','void') AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.amount_paid IS DISTINCT FROM OLD.amount_paid))) THEN
+    RAISE EXCEPTION '""" + INVOICE_MSG + """' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS invoices_guard ON invoices;
+CREATE TRIGGER invoices_guard BEFORE UPDATE OR DELETE ON invoices FOR EACH ROW EXECUTE FUNCTION ftz_invoices_guard();
+CREATE OR REPLACE FUNCTION ftz_invoice_lines_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+DECLARE st text;
+BEGIN
+  EXECUTE format('SELECT status FROM %I.invoices WHERE id = $1', TG_TABLE_SCHEMA) INTO st USING (CASE WHEN TG_OP = 'INSERT' THEN NEW.invoice_id ELSE OLD.invoice_id END);
+  IF st IS NOT NULL AND st <> 'draft' THEN RAISE EXCEPTION 'the lines of an issued invoice cannot be changed' USING ERRCODE = '23514'; END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+DROP TRIGGER IF EXISTS invoice_lines_guard ON invoice_lines;
+CREATE TRIGGER invoice_lines_guard BEFORE INSERT OR UPDATE OR DELETE ON invoice_lines FOR EACH ROW EXECUTE FUNCTION ftz_invoice_lines_guard();
 """
 
 # Supabase exposes every table in `public` through its REST API to the `anon` and `authenticated` roles. This app never uses that

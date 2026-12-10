@@ -38,12 +38,12 @@ class TestContent(unittest.TestCase):
             self.assertIn(label.replace(" · ", " · "), text, f"the guide never mentions the '{label}' menu item")
 
     def test_buttons_named_in_procedures_exist_in_the_app(self):
-        with open(os.path.join(STATIC, "app.js")) as fh1, open(os.path.join(STATIC, "ft.js")) as fh2, open(os.path.join(STATIC, "docs.js")) as fh3:
-            code = fh1.read() + fh2.read() + fh3.read()
+        with open(os.path.join(STATIC, "app.js")) as fh1, open(os.path.join(STATIC, "ft.js")) as fh2, open(os.path.join(STATIC, "docs.js")) as fh3, open(os.path.join(STATIC, "invoices.js")) as fh4:
+            code = fh1.read() + fh2.read() + fh3.read() + fh4.read()
         for label in ("+ New e214", "Run checks", "Submit to CBP", "Record CBP approval", "Record rejection", "Build CATAIR FT filing", "+ FZ action",
                       "Paste CBP response", "+ New e216 permit", "Activate permit", "+ Record activity", "Record return", "FIFO withdraw", "Adjust on-hand",
                       "+ Issue in-bond", "Depart", "Arrive", "Void", "+ Attach", "+ General document", "Run reconciliation now", "Verify history integrity",
-                      "+ Part", "+ Client connection", "+ New token", "+ New user", "Reset 2FA", "Set up two-factor", "Change password", "Set email"):
+                      "+ Part", "+ Client connection", "+ New token", "+ New user", "Reset 2FA", "Set up two-factor", "Change password", "Set email", "+ New invoice", "Invoice settings", "Issue invoice", "Record payment", "Void invoice", "Copy to new draft", "Print / PDF", "Save draft"):
             self.assertIn(label, code, f"the guide names a button the app does not have: {label}")
 
     def test_structure(self):
