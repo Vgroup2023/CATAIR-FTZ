@@ -6,11 +6,11 @@
 --navy:linear-gradient(180deg,#2a3778,#142471);--navy-rim:#020b33;--gold:linear-gradient(180deg,#e6ca81,#d0a73f);--gold-rim:#a97e2c;
 --blue:linear-gradient(180deg,#5778e1,#2f53d5);--blue-rim:#24388b;--slate:linear-gradient(180deg,#4f6281,#2b426c);--slate-rim:#1d2f4f;
 --btn:linear-gradient(180deg,#f3f4f9,#e7e7ef);--btn-ink:#141d5d;--btn-line:#d6d9ea;--btn-rim:#c3c7da;
---primary:var(--navy);--primary-ink:#fff;--primary-rim:var(--navy-rim);--shadow:0 1px 2px rgba(20,36,113,.06),0 8px 22px rgba(20,36,113,.07)}
+--stage:linear-gradient(180deg,#e6e9f8,#f4f5fa 45%);--lift:0 2px 4px rgba(10,20,61,.08),0 14px 28px rgba(10,20,61,.14),0 40px 80px rgba(10,20,61,.2),inset 0 1px 0 rgba(255,255,255,.9);--primary:var(--navy);--primary-ink:#fff;--primary-rim:var(--navy-rim);--shadow:0 1px 2px rgba(20,36,113,.06),0 8px 22px rgba(20,36,113,.07)}
 @media (prefers-color-scheme:dark){:root{--bg:#070d2b;--panel:#0e1747;--ink:#edf4fd;--mute:#9aa6c8;--line:#1f2c6b;--accent:#d0a73f;--accent-ink:#141d5d;--link:#8aa5f5;--focus:#8aa5f5;
 --ok:#5fd394;--warn:#f0b04a;--bad:#ff8d85;--okbg:#153426;--warnbg:#3a2c10;--badbg:#3f1a17;--infobg:#162262;
 --btn:linear-gradient(180deg,#1d2d86,#14216a);--btn-ink:#edf4fd;--btn-line:#2a3a93;--btn-rim:#070d2b;
---primary:var(--gold);--primary-ink:#141d5d;--primary-rim:var(--gold-rim);--shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.3)}}
+--stage:linear-gradient(180deg,#0b1450,#070d2b 50%);--lift:0 2px 4px rgba(0,0,0,.4),0 14px 28px rgba(0,0,0,.45),0 40px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);--primary:var(--gold);--primary-ink:#141d5d;--primary-rim:var(--gold-rim);--shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.3)}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 'Manrope',system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
 aside{width:220px;background:var(--side);color:var(--side-ink);padding:16px 0;display:flex;flex-direction:column;flex:none;position:sticky;top:0;height:100vh}
@@ -19,7 +19,7 @@ nav a{display:block;margin:2px 10px;padding:9px 16px;border-radius:999px;color:v
 nav a:hover{background:rgba(255,255,255,.12)}nav a.on{background:var(--gold);color:#141d5d;font-weight:800;box-shadow:0 2px 0 var(--gold-rim)}
 nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--gold-light);opacity:.8;padding:14px 20px 4px}
 .user{margin-top:auto;padding:14px 18px;font-size:12px}.user .who{margin-bottom:8px}.user .who b{color:#fff}button.signout{width:100%;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.4);box-shadow:none}button.signout:hover{border-color:var(--gold-light);background:rgba(255,255,255,.18)}.user input{width:100%;margin-top:4px;padding:6px;border-radius:4px;border:0}
-main{flex:1;padding:22px 26px;min-width:0}
+main{flex:1;padding:22px 26px;min-width:0;background:var(--stage)}
 h1{font-size:22px;margin:0 0 4px;font-weight:800;letter-spacing:-.01em}h2{font-size:16px;margin:22px 0 8px}.sub{color:var(--mute);margin:0 0 16px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.bar .grow{flex:1}
 button,.btn{font:inherit;font-weight:600;padding:7px 16px;border-radius:999px;border:1px solid var(--btn-line);background:var(--btn);color:var(--btn-ink);box-shadow:0 2px 0 var(--btn-rim);cursor:pointer;text-decoration:none;display:inline-block}
@@ -56,7 +56,7 @@ textarea{min-height:60px}.wide{grid-column:1/-1}.checks{display:flex;gap:14px;fl
 #toast{position:fixed;right:18px;bottom:18px;background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 #toast.show{opacity:1}
 .modal{position:fixed;inset:0;background:rgba(7,13,43,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:20}
-.modal>div{background:var(--panel);border-radius:16px;padding:18px 20px;width:min(1100px,100%)}
+.modal>div{background:var(--panel);box-shadow:0 30px 80px rgba(7,13,43,.5);animation:pop .2s cubic-bezier(.2,.8,.2,1);border-radius:16px;padding:18px 20px;width:min(1100px,100%)}
 .modal.narrow>div{width:min(560px,100%)}
 /* Menu: a vertical sidebar on the left everywhere. Tablets keep it in view; phones slide it in from the Menu button. */
 #topbar,#scrim{display:none}
@@ -114,3 +114,18 @@ td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decora
 @media (max-width:900px){.trncols{grid-template-columns:1fr}.trntoc{position:static;max-height:none}}
 @media print{aside,#topbar,#scrim,.bar,.trntoc,#toast,.sub a{display:none!important}body{display:block}main{padding:0}.card{border:0}}
 .trnpane .bar label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}.trnpane .bar input[type=checkbox]{width:auto;margin:0}
+
+/* Every tab is a raised popup sheet over a tinted stage */
+#view.sheet{position:relative;max-width:1240px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:0 26px 26px;box-shadow:var(--lift);min-height:60vh}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 -26px 16px;padding:11px 26px;border-radius:21px 21px 0 0;background:var(--side);color:#fff}
+.sheet-top b{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-light)}
+.sheet-top button{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.4);box-shadow:none}
+.sheet-top button:hover{background:rgba(255,255,255,.22);border-color:var(--gold-light)}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+#view.pop{animation:pop .26s cubic-bezier(.2,.8,.2,1)}
+.sheet .card,.sheet .stat{box-shadow:0 1px 2px rgba(20,36,113,.08),0 6px 14px rgba(20,36,113,.08)}
+.stat{transition:transform .15s ease,box-shadow .15s ease}
+.stat[style*=pointer]:hover{transform:translateY(-3px);box-shadow:0 2px 4px rgba(20,36,113,.1),0 14px 26px rgba(20,36,113,.16)}
+@media (max-width:760px){#view.sheet{border-radius:16px;padding:0 12px 14px;min-height:0}.sheet-top{margin:0 -12px 10px;padding:9px 12px;border-radius:15px 15px 0 0}main{padding:10px}}
+@media (prefers-reduced-motion:reduce){#view.pop,.modal>div,.stat{animation:none;transition:none}}
+@media print{#view.sheet{box-shadow:none;border:0;padding:0;border-radius:0}.sheet-top{display:none}main{background:none}}
