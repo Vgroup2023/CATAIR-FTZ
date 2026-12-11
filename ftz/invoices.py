@@ -246,35 +246,35 @@ SYMBOL = {"USD": "$", "CAD": "CA$", "MXN": "MX$", "EUR": "€", "GBP": "£"}
 PRINT_CSS = """
 @page{size:letter;margin:.55in}
 *{box-sizing:border-box}
-body{font:12.5px/1.45 Manrope,Arial,Helvetica,sans-serif;color:#1c1b19;margin:0;background:#fff}
+body{font:12.5px/1.45 Manrope,Arial,Helvetica,sans-serif;color:#141d5d;margin:0;background:#fff}
 .sheet{max-width:8in;margin:0 auto;padding:18px 4px;position:relative}
 .tools{max-width:8in;margin:10px auto 0;text-align:right}
-.tools button{font:600 13px Arial,sans-serif;padding:8px 16px;border:0;border-radius:6px;background:#c9a13b;color:#201a08;cursor:pointer}
-.top{display:flex;justify-content:space-between;gap:24px;border-bottom:3px solid #c9a13b;padding-bottom:14px}
-.seller b.name{font-size:19px;color:#3d2a10;display:block;margin-bottom:3px}
+.tools button{font:600 13px Arial,sans-serif;padding:8px 16px;border:0;border-radius:6px;background:#d0a73f;color:#141d5d;cursor:pointer}
+.top{display:flex;justify-content:space-between;gap:24px;border-bottom:3px solid #d0a73f;padding-bottom:14px}
+.seller b.name{font-size:19px;color:#142471;display:block;margin-bottom:3px}
 .seller .small{color:#555;white-space:pre-line}
 .title{text-align:right}
-.title h1{margin:0;font-size:30px;letter-spacing:.14em;color:#3d2a10;font-weight:700}
+.title h1{margin:0;font-size:30px;letter-spacing:.14em;color:#142471;font-weight:700}
 .title .no{font-size:15px;font-weight:700;margin-top:2px}
 .pill{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:12px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px solid #999;color:#555}
-.pill.paid{border-color:#2f7d4f;color:#2f7d4f}.pill.void{border-color:#b3261e;color:#b3261e}.pill.issued{border-color:#a8791c;color:#a8791c}
+.pill.paid{border-color:#2f7d4f;color:#2f7d4f}.pill.void{border-color:#b3261e;color:#b3261e}.pill.issued{border-color:#a97e2c;color:#a97e2c}
 .cols{display:flex;gap:18px;margin:16px 0 6px}
-.box{flex:1;border:1px solid #d9d2bf;border-radius:6px;padding:9px 11px;min-height:86px}
-.box h3{margin:0 0 4px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#7a6a3a}
+.box{flex:1;border:1px solid #dcdff0;border-radius:6px;padding:9px 11px;min-height:86px}
+.box h3{margin:0 0 4px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#677389}
 .box .pre{white-space:pre-line}
 table.meta{border-collapse:collapse;width:100%}
-table.meta td{padding:2px 0}table.meta td:first-child{color:#7a6a3a;width:42%}table.meta td:last-child{text-align:right;font-weight:600}
+table.meta td{padding:2px 0}table.meta td:first-child{color:#677389;width:42%}table.meta td:last-child{text-align:right;font-weight:600}
 table.lines{border-collapse:collapse;width:100%;margin-top:12px}
-table.lines th{background:#f4ecd4;color:#3d2a10;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:7px 8px;border-bottom:2px solid #c9a13b}
-table.lines td{padding:7px 8px;border-bottom:1px solid #e6e0cf;vertical-align:top}
+table.lines th{background:#eceffb;color:#142471;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:7px 8px;border-bottom:2px solid #d0a73f}
+table.lines td{padding:7px 8px;border-bottom:1px solid #e4e6f2;vertical-align:top}
 table.lines tr{break-inside:avoid}
 .n{text-align:right;white-space:nowrap}.sub{display:block;font-size:10.5px;color:#777}
 .totals{margin:12px 0 0 auto;width:3.1in}
 .totals div{display:flex;justify-content:space-between;padding:3px 0}
-.totals .grand{border-top:2px solid #3d2a10;margin-top:4px;padding-top:7px;font-size:16px;font-weight:700;color:#3d2a10}
-.totals .due{background:#f4ecd4;border-radius:5px;padding:6px 8px;margin-top:6px;font-weight:700}
+.totals .grand{border-top:2px solid #142471;margin-top:4px;padding-top:7px;font-size:16px;font-weight:700;color:#142471}
+.totals .due{background:#eceffb;border-radius:5px;padding:6px 8px;margin-top:6px;font-weight:700}
 .foot{display:flex;gap:18px;margin-top:20px}.foot .box{min-height:0}
-.thanks{margin-top:18px;text-align:center;color:#7a6a3a;font-size:11.5px}
+.thanks{margin-top:18px;text-align:center;color:#677389;font-size:11.5px}
 .gen{margin-top:6px;text-align:center;color:#aaa;font-size:10px}
 .mark{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) rotate(-24deg);font-size:96px;font-weight:800;letter-spacing:.1em;color:rgba(0,0,0,.06);pointer-events:none}
 .mark.void{color:rgba(179,38,30,.12)}.mark.paid{color:rgba(47,125,79,.12)}
