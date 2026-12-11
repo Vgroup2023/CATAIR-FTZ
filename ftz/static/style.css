@@ -13,7 +13,7 @@
 --stage:linear-gradient(180deg,#0b1450,#070d2b 50%);--lift:0 2px 4px rgba(0,0,0,.4),0 14px 28px rgba(0,0,0,.45),0 40px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07);--primary:var(--gold);--primary-ink:#141d5d;--primary-rim:var(--gold-rim);--shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.3)}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 'Manrope',system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
-aside{width:220px;background:var(--side);color:var(--side-ink);padding:16px 0;display:flex;flex-direction:column;flex:none;position:sticky;top:0;height:100vh}
+aside{width:240px;background:var(--side);color:var(--side-ink);padding:16px 0;display:flex;flex-direction:column;flex:none;position:sticky;top:0;height:100vh}
 .brand{padding:0 14px 10px;text-align:center}.brand img{display:block;width:110px;margin:0 auto;border-radius:8px;border:1px solid rgba(234,207,134,.45)}.brand small{display:block;margin-top:6px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-light)}
 nav a{display:block;margin:2px 10px;padding:9px 16px;border-radius:999px;color:var(--side-ink);text-decoration:none;cursor:pointer}
 nav a:hover{background:rgba(255,255,255,.12)}nav a.on{background:var(--gold);color:#141d5d;font-weight:800;box-shadow:0 2px 0 var(--gold-rim)}
@@ -60,13 +60,13 @@ textarea{min-height:60px}.wide{grid-column:1/-1}.checks{display:flex;gap:14px;fl
 .modal.narrow>div{width:min(560px,100%)}
 /* Menu: a vertical sidebar on the left everywhere. Tablets keep it in view; phones slide it in from the Menu button. */
 #topbar,#scrim{display:none}
-@media (max-width:1000px){aside{width:190px}main{padding:16px}}
+@media (max-width:1000px){aside{width:208px}main{padding:16px}}
 @media (max-width:599px){
   body{flex-direction:column}
   #topbar{display:flex;position:sticky;top:0;z-index:30;align-items:center;gap:12px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--side);color:var(--side-ink)}
   #topbar button{width:auto;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.4);box-shadow:none;border-radius:999px;padding:8px 16px;font-size:15px}
   #topbar b{font-size:14px;letter-spacing:.04em}
-  aside{position:fixed;left:0;top:0;bottom:0;height:100vh;height:100dvh;width:min(290px,84vw);z-index:50;overflow-y:auto;transform:translateX(-105%);transition:transform .22s ease}
+  aside{position:fixed;left:0;top:0;bottom:0;height:100vh;height:100dvh;width:min(304px,86vw);z-index:50;overflow-y:auto;transform:translateX(-105%);transition:transform .22s ease}
   body.nav-open aside{transform:none;box-shadow:6px 0 24px rgba(0,0,0,.35)}
   #scrim{display:block;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s}
   body.nav-open #scrim{opacity:1;pointer-events:auto}
@@ -131,8 +131,8 @@ td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decora
 @media print{#view.sheet{box-shadow:none;border:0;padding:0;border-radius:0}.sheet-top{display:none}main{background:none}}
 
 /* Popup windows stay inside the content area: the sidebar is never covered. On phones the sidebar is a slide-in drawer, so the popup may use the whole screen (and sits above the top bar). */
-:root{--side-w:220px}
-@media (max-width:1000px){:root{--side-w:190px}}
+:root{--side-w:240px}
+@media (max-width:1000px){:root{--side-w:208px}}
 .modal{left:var(--side-w)}
 @media (max-width:599px){:root{--side-w:0px}.modal{z-index:35}}
 /* A long menu scrolls inside the sidebar instead of pushing the whole page past the screen */
