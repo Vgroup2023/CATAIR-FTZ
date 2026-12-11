@@ -137,3 +137,6 @@ td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decora
 @media (max-width:599px){:root{--side-w:0px}.modal{z-index:35}}
 /* A long menu scrolls inside the sidebar instead of pushing the whole page past the screen */
 aside{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+/* Popup windows are half an inch smaller than the space available, in width and in height; long content scrolls inside the popup */
+.modal>div{width:calc(min(1100px,100%) - .5in);max-height:calc(100vh - 8vh - .5in);max-height:calc(100dvh - 8vh - .5in);overflow-y:auto;overscroll-behavior:contain}
+.modal.narrow>div{width:calc(min(560px,100%) - .5in)}
