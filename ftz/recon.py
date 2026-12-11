@@ -110,14 +110,23 @@ def maybe_run_daily(con, hours=24):
 
 
 def scheduler_loop(stop, hours=24, every=900):
-    """Background thread: check every 15 minutes whether the daily reconciliation is due."""
-    from . import db
+    """Background thread: check every 15 minutes whether each client's daily reconciliation is due."""
+    from . import db, tenancy
     while not stop.wait(every):
         try:
-            con = db.connect()
+            pcon = db.connect_platform()
             try:
-                maybe_run_daily(con, hours)
+                orgs = tenancy.all_active_orgs(pcon)
             finally:
-                con.close()
+                pcon.close()
+            for org in orgs:                              # one client at a time, each in its own database
+                try:
+                    con = db.connect_tenant(org)
+                    try:
+                        maybe_run_daily(con, hours)
+                    finally:
+                        con.close()
+                except Exception as ex:
+                    sys.stderr.write(f"scheduled reconciliation failed for {org['slug']}: {ex!r}\n")
         except Exception as ex:
             sys.stderr.write(f"scheduled reconciliation failed: {ex!r}\n")

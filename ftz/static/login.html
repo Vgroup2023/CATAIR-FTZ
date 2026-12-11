@@ -42,7 +42,10 @@
     <div id="signin">
       <h2>Sign in</h2>
       <form id="login-form" autocomplete="on">
-        <label>User name<input name="username" id="username" autocomplete="username" required autofocus></label>
+        <label id="org-row" hidden>Company code
+          <input name="org" id="org" autocomplete="organization" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="given to you by your account manager">
+          <span class="hint">Platform staff: enter <b>platform</b>.</span></label>
+        <label>User name or email<input name="username" id="username" autocomplete="username" required autofocus></label>
         <label>Password
           <span class="pw"><input name="password" id="password" type="password" autocomplete="current-password" required>
           <button type="button" class="sm ghost" data-toggle="password">Show</button></span></label>
@@ -52,7 +55,7 @@
         <div class="msg" id="login-msg" role="alert"></div>
         <button class="primary wide" type="submit">Sign in</button>
       </form>
-      <p class="alt"><a href="#" id="show-forgot">Forgot your password?</a></p>
+      <p class="alt"><a href="#" id="show-forgot">Forgot your password?</a><span id="org-alt"> &nbsp;·&nbsp; <a href="#" id="show-org">Have a company code?</a></span></p>
     </div>
     <div id="forgot" hidden>
       <h2>Reset your password</h2>

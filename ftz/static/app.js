@@ -134,8 +134,21 @@ const NAV = [
   ["sep", "Foreign-Trade Zone"], ["inventory", "Zone Inventory"], ["admissions", "e214 Admissions"], ["catair", "CATAIR FT Filing"], ["inbonds", "In-Bond IT · TE · IE"], ["permits", "e216 Permits & Activity"], ["documents", "Documents"],
   ["sep", "Sales"], ["invoices", "Invoices"],
   ["sep", "System"], ["reports", "Reports"], ["audit", "Audit & Export"], ["integration", "Integrations & Parts"], ["setup", "Setup"], ["training", "Training & SOP"],
+  ["sep", "Platform"], ["clients", "Clients"], ["platformaudit", "Platform activity"],
   ["sep", "Account"], ["account", "My Account"], ["users", "Users"],
 ];
+/* Which part of the application each screen belongs to (the server enforces the same rules; this only keeps the menu honest). */
+const NAV_MODULE = { inventory: "inventory", admissions: "admissions", catair: "catair", inbonds: "inbonds", permits: "permits", documents: "documents",
+  invoices: "invoices", reports: "reports", audit: "audit", integration: "integration", setup: "setup" };
+const PLATFORM_SCREENS = ["clients", "platformaudit"];
+const navAllowed = ([k]) => {
+  if (k === "sep") return true;
+  if (ME.platform) return PLATFORM_SCREENS.includes(k) || k === "account";
+  if (PLATFORM_SCREENS.includes(k)) return false;
+  if (k === "users") return isAdmin();
+  const m = NAV_MODULE[k];
+  return !m || (ME.access && ME.access.read.includes(m));
+};
 const VIEWS = {};
 let lastView = null;
 /* Each tab opens as a raised popup sheet: a title bar with a Close button (back to the Dashboard), and a pop-up animation when you switch tabs. */
@@ -148,7 +161,7 @@ async function go(name, arg) {
   if (name !== lastView) { view.classList.remove("pop"); void view.offsetWidth; view.classList.add("pop"); }
   lastView = name;
   view.replaceChildren(sheetBar(name), h("div", { class: "empty" }, "Loading…"));
-  try { L = await get("/api/lookups"); view.replaceChildren(sheetBar(name), await VIEWS[name](arg)); }
+  try { L = ME.platform ? {} : await get("/api/lookups"); view.replaceChildren(sheetBar(name), await VIEWS[name](arg)); }   // platform accounts have no client data to look up
   catch (e) { view.replaceChildren(sheetBar(name), h("div", { class: "errs" }, (e.errors || [String(e)]).join("; "))); }
 }
 const refresh = () => go((location.hash || "#dashboard").slice(1));
@@ -159,11 +172,12 @@ async function act(fn, msg) {   // run an action, toast result, or show its erro
 function buildShell() {
   const link = ([k, t]) => h("a", { "data-v": k, onclick: () => { document.querySelectorAll(".modal").forEach((m) => m.remove()); go(k); } }, t);
   const store = { get() { try { return JSON.parse(localStorage.getItem("ftz-nav-open")) || null; } catch (e) { return null; } }, set(v) { try { localStorage.setItem("ftz-nav-open", JSON.stringify(v)); } catch (e) { /* private mode: the menu still works */ } } };
-  const items = NAV.filter(([k]) => k !== "users" || isAdmin()), groups = [];
+  const items = NAV.filter(navAllowed), groups = [];
   const menu = $("#menu");
   items.forEach((it) => { if (it[0] === "sep") groups.push({ name: it[1], links: [] }); else if (groups.length) groups[groups.length - 1].links.push(it); else menu.append(link(it)); });   // Dashboard stays on top, outside any section
   const open = new Set(store.get() || ["Foreign-Trade Zone"]);
-  groups.forEach((g, i) => {
+  if (ME.platform) open.add("Platform");
+  groups.filter((g) => g.links.length).forEach((g, i) => {
     const body = h("div", { class: "grp-inner", id: "grp-" + i }, g.links.map(link));
     const headBtn = h("button", { type: "button", class: "grp-head", "aria-controls": "grp-" + i }, g.name);
     const box = h("div", { class: "grp", "data-g": g.name }, headBtn, h("div", { class: "grp-body" }, body));
@@ -177,7 +191,9 @@ function buildShell() {
   menuBtn.addEventListener("click", () => menuBtn.setAttribute("aria-expanded", String(document.body.classList.toggle("nav-open"))));
   $("#scrim").addEventListener("click", closeNav); $("#menu").addEventListener("click", (e) => e.target.closest("a") && closeNav());   // only choosing a screen closes the phone drawer
   document.addEventListener("keydown", (e) => e.key === "Escape" && closeNav());
-  $("#who").replaceChildren(h("div", { class: "who" }, "Signed in as ", h("b", {}, ME.username), ME.is_demo ? " (demo)" : "", ME.role === "auditor" ? h("div", { class: "tag warn", style: "margin-top:4px" }, "Read-only auditor") : null),
+  if (ME.org && ME.org.banner) view.parentNode.insertBefore(h("div", { class: "alert org-banner", role: "status" }, ME.org.banner), view);
+  $("#who").replaceChildren(h("div", { class: "who" }, "Signed in as ", h("b", {}, ME.username), ME.is_demo ? " (demo)" : "",
+      h("div", { class: "org-line" }, [ME.org ? ME.org.name : null, ME.role_label].filter(Boolean).join(" · "))),
     h("button", { class: "sm signout", onclick: async () => { try { await post("/auth/logout"); } finally { location.href = "/"; } } }, "Sign out"));
 }
 
@@ -772,23 +788,32 @@ function mfaButton() {
 
 VIEWS.users = async () => {
   if (!isAdmin()) throw { errors: ["Administrators only"] };
-  const users = await get("/api/users");
+  const [users, meta] = await Promise.all([get("/api/users"), get("/api/users/meta")]);
+  const roleLabel = (id) => (meta.roles.find((r) => r.id === id) || {}).label || id;
+  const roleOpts = meta.roles.map((r) => [r.id, r.label]);
   const setPw = (u) => formModal(`New password for ${u.username}`, [{ name: "password", label: "New password (10+ characters)", type: "password", required: true }], {}, "Set password",
     async (v) => { await post(`/api/users/${u.id}/password`, v); toast("Password set - they are signed out everywhere"); });
-  return h("div", {}, head("Users", "People who can sign in. Passwords are stored hashed; an email lets a person reset their own password.",
+  const setRole = (u) => formModal(`User group for ${u.username}`, [{ name: "role", label: "Group", type: "select", options: roleOpts }], { role: u.role }, "Save group",
+    async (v) => { await post(`/api/users/${u.id}/role`, v); toast("Group changed - they sign in again to use it"); refresh(); });
+  const seats = meta.seats ? h("div", { class: "alert" + (meta.seats.limit != null && meta.seats.used >= meta.seats.limit ? " bad" : " ok") },
+    `${meta.plan} plan: ${meta.seats.used} of ${meta.seats.limit == null ? "unlimited" : meta.seats.limit} user seats in use.`) : null;
+  return h("div", {}, head("Users", "People who can sign in. Each person belongs to one user group, which decides which screens they can open and change.",
     h("button", { class: "primary", onclick: () => formModal("New user", [{ name: "username", label: "User name", required: true }, { name: "email", label: "Email", type: "email" },
-      { name: "role", label: "Role", type: "select", options: [["user", "User"], ["auditor", "Auditor (read-only)"], ["admin", "Administrator"]] }, { name: "password", label: "Temporary password (10+ characters)", type: "password", required: true }],
-      {}, "Create user", async (v) => { await post("/api/users", v); toast("User created"); refresh(); }) }, "+ New user")),
-    h("div", { class: "card" }, table([{ h: "User", k: "username" }, { h: "Email", k: "email" }, { h: "Role", k: "role" },
+      { name: "role", label: "User group", type: "select", options: roleOpts }, { name: "password", label: "Temporary password (10+ characters)", type: "password", required: true }],
+      { role: "user" }, "Create user", async (v) => { await post("/api/users", v); toast("User created"); refresh(); }) }, "+ New user")),
+    seats,
+    h("div", { class: "card" }, h("b", {}, "User groups"), h("table", {}, meta.roles.map((r) => h("tr", {}, h("td", {}, h("b", {}, r.label)), h("td", {}, r.help))))),
+    h("div", { class: "card" }, table([{ h: "User", k: "username" }, { h: "Email", k: "email" }, { h: "Group", f: (u) => roleLabel(u.role) },
       { h: "Status", f: (u) => u.is_demo ? tag("demo", "warn") : tag(u.active ? "active" : "disabled", u.active ? "ok" : "bad") }, { h: "2FA", f: (u) => u.is_demo ? "" : (u.mfa ? tag("on", "ok") : tag("off", "")) },
       { h: "Last sign-in", k: "last_login" },
-      { h: "", f: (u) => u.is_demo ? "" : h("span", {}, h("button", { class: "sm", onclick: () => setPw(u) }, "Set password"), " ",
+      { h: "", f: (u) => u.is_demo ? "" : h("span", {}, h("button", { class: "sm", onclick: () => setRole(u) }, "Set group"), " ", h("button", { class: "sm", onclick: () => setPw(u) }, "Set password"), " ",
         h("button", { class: "sm", onclick: async () => { if (await act(() => post(`/api/users/${u.id}/${u.active ? "disable" : "enable"}`))) refresh(); } }, u.active ? "Disable" : "Enable"),
-        u.mfa ? h("span", {}, " ", h("button", { class: "sm danger", onclick: async () => { if (confirm(`Reset two-factor sign-in for ${u.username}? They are signed out and can set it up again.`) && await act(() => post(`/api/users/${u.id}/reset-2fa`), "Two-factor reset")) refresh(); } }, "Reset 2FA")) : null) }], users)));
+        u.mfa ? h("span", {}, " ", h("button", { class: "sm danger", onclick: async () => { if (confirm(`Reset two-factor sign-in for ${u.username}? They are signed out and can set it up again.`) && await act(() => post(`/api/users/${u.id}/reset-2fa`))) refresh(); } }, "Reset 2FA")) : null) }], users)));
 };
 
 VIEWS.audit = async () => {
   const log = await get("/api/audit");
+  const account = ["admin", "auditor"].includes(ME.role) ? await get("/api/account-audit").catch(() => null) : null;
   const ex = ["admissions", "admission_lines", "lots", "movements", "permits", "activities", "inbonds", "inbond_lines", "invoices", "invoice_lines", "audit"];
   return h("div", {},
     head("Audit & Export", "Every change is recorded with the operator name. Export tables for CBP audit requests or take a full database backup."),
@@ -800,12 +825,14 @@ VIEWS.audit = async () => {
     } }, "Verify history integrity"),
       ex.map((t) => h("a", { class: "btn", href: `/export/${t}.csv` }, t + ".csv")), isAdmin() && h("a", { class: "btn", href: "/backup" }, "Full backup (.db)")),
     h("p", { class: "sub" }, "The audit log and stock ledger are append-only, and each row carries a fingerprint that depends on every row before it, so an edit or deletion anywhere is detectable."),
-    h("div", { class: "card" }, table([{ h: "When", k: "ts" }, { h: "User", k: "user" }, { h: "Action", k: "action" }, { h: "Entity", f: (r) => `${r.entity} #${r.entity_id}` }, { h: "Detail", k: "detail" }], log)));
+    h("div", { class: "card" }, table([{ h: "When", k: "ts" }, { h: "User", k: "user" }, { h: "Action", k: "action" }, { h: "Entity", f: (r) => `${r.entity} #${r.entity_id}` }, { h: "Detail", k: "detail" }], log)),
+    account ? h("div", {}, h("h2", {}, "Account activity"), h("p", { class: "sub" }, "Sign-ins, password and two-factor changes, and changes to user accounts and groups."),
+      h("div", { class: "card" }, table([{ h: "When", k: "ts" }, { h: "User", k: "user" }, { h: "Action", k: "action" }, { h: "Entity", f: (r) => `${r.entity} #${r.entity_id}` }, { h: "Detail", k: "detail" }], account))) : null);
 };
 
 (async () => {
   try { ME = await get("/auth/me"); } catch (e) { return; }
   buildShell();
-  const h0 = (location.hash || "#dashboard").slice(1);
-  go(h0 in VIEWS ? h0 : "dashboard");
+  const home = ME.platform ? "clients" : "dashboard", h0 = (location.hash || "#" + home).slice(1);
+  go(h0 in VIEWS && navAllowed([h0]) ? h0 : home);
 })();

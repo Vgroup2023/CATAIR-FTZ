@@ -414,6 +414,26 @@ class Site:
     def login(self, user, pw):
         return self.call("POST", "/auth/login", {"username": user, "password": pw})
 
+    def as_user(self, user, pw, org=None):
+        """Another signed-in session against the same server (optionally for a company code)."""
+        o = Site.__new__(Site)
+        o.__dict__.update(self.__dict__)
+        o.cookie = None
+        o.call("POST", "/auth/login", {"username": user, "password": pw, **({"org": org} if org else {})})
+        return o
+
+    def as_demo(self):
+        return self.as_user("demo-admin", "Demo-FTZ-2026!")
+
+    def demo_con(self):
+        """A direct connection to the demo client's database (where demo mode puts its sample data)."""
+        from ftz import db, tenancy
+        p = db.connect_platform()
+        try:
+            return db.connect_tenant(tenancy.get_org_by_slug(p, "demo"))
+        finally:
+            p.close()
+
     def close(self):
         self.srv.shutdown()
         self.srv.server_close()

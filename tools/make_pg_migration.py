@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from ftz import db, pgcompat                                      # noqa: E402
+from ftz import db, pgcompat, platform_sql                       # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "supabase", "migrations")
 STAMP = "20261028000000"
@@ -23,8 +23,10 @@ def main():
               "SET search_path = public, extensions;\n" + pgcompat.schema_sql(db.SCHEMA, db.NEW_COLUMNS) + "\n")
     security = ("-- Closes Supabase's public REST API for these tables and creates the least-privilege role the app connects as.\n"
                 "-- After applying: ALTER ROLE ftz_app PASSWORD '<a long random password>';  (run it yourself; never commit it)\n" + pgcompat.SECURITY_SQL)
-    for name, text in (("ftz_schema", schema), ("ftz_security", security)):
-        path = os.path.join(OUT, f"{STAMP}_{name}.sql" if name == "ftz_schema" else f"{int(STAMP) + 1}_{name}.sql")
+    files = (("20261028000000_ftz_schema.sql", schema), ("20261028000001_ftz_security.sql", security),
+             ("20261211000000_platform.sql", platform_sql.platform_migration()))
+    for name, text in files:
+        path = os.path.join(OUT, name)
         with open(path, "w") as fh:
             fh.write(text)
         print("wrote", os.path.relpath(path))

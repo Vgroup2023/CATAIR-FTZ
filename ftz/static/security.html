@@ -31,7 +31,8 @@
 <li>Optional two-factor sign-in with any authenticator app, plus one-time recovery codes. Administrators can reset a lost device.</li>
 <li>Repeated wrong passwords or codes are blocked for 15 minutes. Passwords must be at least 10 characters and cannot be common or contain the user name.</li>
 <li>Sessions expire after 12 hours, cookies are HttpOnly, Secure and SameSite, and changing a password signs the person out everywhere.</li>
-<li>Roles: <b>Administrator</b>, <b>User</b>, and a read-only <b>Auditor</b> for customs auditors and advisers who need to look but not change.</li>
+<li>User groups: <b>Administrator</b>, <b>Compliance officer</b>, <b>Warehouse</b>, <b>Accounts / sales</b>, <b>Standard user</b>, and a read-only <b>Auditor</b> for customs auditors and advisers who need to look but not change. The server enforces each group's areas; hiding a menu item is not the only control.</li>
+<li>Each client company's records are kept in a separate database of their own, apart from the user accounts. A signed-in person is attached to one company, and the application opens only that company's database, so records of one client are never mixed with another's.</li>
 </ul>
 
 <h2>A record that stands up to an audit</h2>
