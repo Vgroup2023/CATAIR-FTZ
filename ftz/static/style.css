@@ -46,7 +46,21 @@ textarea{min-height:60px}.wide{grid-column:1/-1}.checks{display:flex;gap:14px;fl
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:20}
 .modal>div{background:var(--panel);border-radius:10px;padding:18px 20px;width:min(1100px,100%)}
 .modal.narrow>div{width:min(560px,100%)}
-@media (max-width:760px){body{flex-direction:column}aside{width:100%;height:auto;position:static}nav{display:flex;overflow-x:auto}nav .sep{display:none}main{padding:14px}}
+/* Menu: a vertical sidebar on the left everywhere. Tablets keep it in view; phones slide it in from the Menu button. */
+#topbar,#scrim{display:none}
+@media (max-width:1000px){aside{width:190px}main{padding:16px}}
+@media (max-width:599px){
+  body{flex-direction:column}
+  #topbar{display:flex;position:sticky;top:0;z-index:30;align-items:center;gap:12px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:var(--side);color:var(--side-ink)}
+  #topbar button{width:auto;background:transparent;color:var(--side-ink);border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:8px 14px;font-size:15px}
+  #topbar b{font-size:14px;letter-spacing:.04em}
+  aside{position:fixed;left:0;top:0;bottom:0;height:100vh;height:100dvh;width:min(290px,84vw);z-index:50;overflow-y:auto;transform:translateX(-105%);transition:transform .22s ease}
+  body.nav-open aside{transform:none;box-shadow:6px 0 24px rgba(0,0,0,.35)}
+  #scrim{display:block;position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s}
+  body.nav-open #scrim{opacity:1;pointer-events:auto}
+  main{padding:14px}
+}
+@media (prefers-reduced-motion:reduce){aside,#scrim{transition:none}}
 .alert.ok{background:var(--okbg);color:var(--ok)}
 .lines{overflow-x:auto}.lines input,.lines select{min-width:64px}
 code{background:var(--infobg);padding:1px 5px;border-radius:4px;font-size:12px}
@@ -56,8 +70,7 @@ button.signout[data-install]{margin-top:8px}
 /* phones and tablets */
 @media (pointer:coarse){button,.btn{min-height:42px}button.sm{min-height:34px;padding:6px 12px}nav a{padding-top:12px;padding-bottom:12px}th,td{padding:10px 9px}}
 @media (max-width:760px){input,select,textarea{font-size:16px}h1{font-size:19px}.card{padding:12px}.modal{padding:2vh 6px}.modal>div{padding:14px 12px}.bar{gap:6px}.stat b{font-size:20px}
-  aside{padding:10px 0 6px}.brand{padding:0 12px 6px}.brand img{width:84px}nav a{white-space:nowrap;padding:9px 14px;border-left:0;border-bottom:3px solid transparent}nav a.on{border-bottom-color:var(--gold-light)}
-  .user{padding:8px 14px;display:flex;gap:10px;align-items:center}.user .who{margin:0}.user #who{display:flex;gap:10px;align-items:center;flex:1}button.signout{width:auto}}
+  nav a{padding-top:12px;padding-bottom:12px}}
 @supports (padding:max(0px)){body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}aside{padding-top:max(16px,env(safe-area-inset-top))}main{padding-bottom:max(22px,env(safe-area-inset-bottom))}}
 td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decoration:none}
 /* CATAIR FT builder */
@@ -87,5 +100,5 @@ td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decora
 .trnnote{padding:8px 12px;border-radius:6px;margin:10px 0;border-left:3px solid var(--link);background:var(--infobg)}.trnnote.tip{background:var(--okbg);border-color:var(--ok)}.trnnote.warn{background:var(--warnbg);border-color:var(--warn)}
 .trntable th,.trntable td{border:1px solid var(--line);vertical-align:top}.trntable th{background:var(--infobg);color:var(--ink)}
 @media (max-width:900px){.trncols{grid-template-columns:1fr}.trntoc{position:static;max-height:none}}
-@media print{aside,.bar,.trntoc,#toast,.sub a{display:none!important}body{display:block}main{padding:0}.card{border:0}}
+@media print{aside,#topbar,#scrim,.bar,.trntoc,#toast,.sub a{display:none!important}body{display:block}main{padding:0}.card{border:0}}
 .trnpane .bar label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}.trnpane .bar input[type=checkbox]{width:auto;margin:0}

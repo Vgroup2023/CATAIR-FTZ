@@ -148,6 +148,10 @@ async function act(fn, msg) {   // run an action, toast result, or show its erro
 }
 function buildShell() {
   $("#menu").append(...NAV.filter(([k]) => k !== "users" || isAdmin()).map(([k, t]) => k === "sep" ? h("div", { class: "sep" }, t) : h("a", { "data-v": k, onclick: () => go(k) }, t)));
+  const menuBtn = $("#menu-btn"), closeNav = () => { document.body.classList.remove("nav-open"); menuBtn.setAttribute("aria-expanded", "false"); };   // phones: the sidebar slides in
+  menuBtn.addEventListener("click", () => menuBtn.setAttribute("aria-expanded", String(document.body.classList.toggle("nav-open"))));
+  $("#scrim").addEventListener("click", closeNav); $("#menu").addEventListener("click", closeNav);
+  document.addEventListener("keydown", (e) => e.key === "Escape" && closeNav());
   $("#who").replaceChildren(h("div", { class: "who" }, "Signed in as ", h("b", {}, ME.username), ME.is_demo ? " (demo)" : "", ME.role === "auditor" ? h("div", { class: "tag warn", style: "margin-top:4px" }, "Read-only auditor") : null),
     h("button", { class: "sm signout", onclick: async () => { try { await post("/auth/logout"); } finally { location.href = "/"; } } }, "Sign out"));
 }
