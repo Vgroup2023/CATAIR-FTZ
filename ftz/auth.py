@@ -16,7 +16,8 @@ from . import mfa
 from .db import audit, now, one, rows
 from .service import ApiError, need
 
-ROLES = ("admin", "user", "auditor")      # auditor = read-only: can view and export everything, change nothing
+ROLES = ("admin", "compliance", "warehouse", "accounts", "user", "auditor")   # user groups inside a client (see access.py); auditor = read-only
+PLATFORM_ROLE = "platform_admin"          # the vendor's staff: manage clients and plans, no access to any client's business data
 SESSION_HOURS = 12
 RESET_MINUTES = 30
 COMMON = {"password", "password1", "password123", "1234567890", "12345678910", "qwertyuiop", "letmein123",
@@ -110,36 +111,78 @@ def valid_email(e):
 
 
 # ---------------------------------------------------------------- users
-def create_user(con, username, password, email=None, role="user", is_demo=0, check_policy=True):
+def _in_org(org_id):
+    return ("org_id IS NULL", ()) if org_id is None else ("org_id=?", (org_id,))
+
+
+def create_user(con, username, password, email=None, role="user", is_demo=0, check_policy=True, org_id=None):
     username = (username or "").strip()
     need(re.match(r"^[A-Za-z0-9._-]{3,40}$", username), "user name must be 3-40 letters, numbers, . _ or -")
-    need(role in ROLES, "role must be admin, user or auditor")
+    need(role in ROLES or (role == PLATFORM_ROLE and org_id is None), "role must be one of: " + ", ".join(ROLES))
     email = (email or "").strip() or None
     need(email is None or valid_email(email), "email address looks invalid")
     if check_policy:
         errs = policy_errors(password, username, email or "")
         if errs:
             raise ApiError(errs)
-    need(not one(con, "SELECT id FROM users WHERE username=?", (username,)), "that user name is taken")
+    where, wargs = _in_org(org_id)
+    need(not one(con, f"SELECT id FROM users WHERE username=? AND {where}", (username, *wargs)), "that user name is taken")
     if email:
         need(not one(con, "SELECT id FROM users WHERE email=?", (email,)), "that email is already used by another account")
-    cur = con.execute("INSERT INTO users(username,email,password_hash,role,is_demo,active,created_at) VALUES(?,?,?,?,?,1,?)",
-                      (username, email, hash_password(password), role, int(is_demo), now()))
+    cur = con.execute("INSERT INTO users(org_id,username,email,password_hash,role,is_demo,active,created_at) VALUES(?,?,?,?,?,?,1,?)",
+                      (org_id, username, email, hash_password(password), role, int(is_demo), now()))
     return cur.lastrowid
 
 
 def public_user(u):
-    return {"id": u["id"], "username": u["username"], "email": u["email"], "role": u["role"],
+    return {"id": u["id"], "org_id": u.get("org_id"), "username": u["username"], "email": u["email"], "role": u["role"],
             "is_demo": bool(u["is_demo"]), "active": bool(u["active"]), "last_login": u.get("last_login"),
             "mfa": bool(u.get("mfa_enabled"))}
 
 
-def list_users(con):
-    return [public_user(u) for u in rows(con, "SELECT * FROM users ORDER BY username")]
+ANY = object()
 
 
-def authenticate(con, username, password):
-    u = one(con, "SELECT * FROM users WHERE username=?", ((username or "").strip(),))
+def list_users(con, org_id=ANY):
+    if org_id is ANY:
+        return [public_user(u) for u in rows(con, "SELECT * FROM users ORDER BY username")]
+    where, wargs = _in_org(org_id)
+    return [public_user(u) for u in rows(con, f"SELECT * FROM users WHERE {where} ORDER BY username", wargs)]
+
+
+def login_scope(con, identifier, org_code):
+    """Which accounts a sign-in may match. A company code picks the client; an email address needs none; while the platform has a single
+    client the code is optional (so installations that predate multi-tenancy keep signing in as before)."""
+    ident, code = (identifier or "").strip(), (org_code or "").strip().lower()
+    if "@" in ident and not code:
+        return ("email",)
+    if code == "platform":
+        return ("platform",)
+    if code:
+        org = one(con, "SELECT id FROM orgs WHERE slug=?", (code,))
+        return ("org", org["id"]) if org else ("none",)
+    if demo_enabled() and ident.lower() == DEMO_USER:
+        org = one(con, "SELECT id FROM orgs WHERE slug='demo'")
+        return ("org", org["id"]) if org else ("none",)
+    orgs = rows(con, "SELECT id FROM orgs WHERE slug<>'demo'")
+    return ("org", orgs[0]["id"]) if len(orgs) == 1 else ("ambiguous",)
+
+
+def _find_login(con, username, scope):
+    name = (username or "").strip()
+    if scope is None:                                   # the original single-database layout
+        return one(con, "SELECT * FROM users WHERE username=?", (name,))
+    if scope[0] == "email":
+        return one(con, "SELECT * FROM users WHERE email=?", (name,))
+    if scope[0] == "platform":
+        return one(con, "SELECT * FROM users WHERE username=? AND org_id IS NULL", (name,))
+    if scope[0] == "org":
+        return one(con, "SELECT * FROM users WHERE username=? AND org_id=?", (name, scope[1]))
+    return None
+
+
+def authenticate(con, username, password, scope=None):
+    u = _find_login(con, username, scope)
     if not u:
         _burn_time(password or "")
         return None
@@ -178,7 +221,7 @@ def set_password(con, user, new_password, actor):
         raise ApiError(errs)
     con.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(new_password), user["id"]))
     end_user_sessions(con, user["id"])
-    audit(con, actor, "password_change", "user", user["id"], {"username": user["username"]})
+    audit(con, actor, "password_change", "user", user["id"], {"username": user["username"]}, org_id=user.get("org_id"))
 
 
 def change_own_password(con, user, current, new):
@@ -194,26 +237,48 @@ def update_own_email(con, user, current, email):
     need(email is None or valid_email(email), "email address looks invalid")
     need(not email or not one(con, "SELECT id FROM users WHERE email=? AND id<>?", (email, user["id"])), "that email is already used by another account")
     con.execute("UPDATE users SET email=? WHERE id=?", (email, user["id"]))
-    audit(con, user["username"], "email_change", "user", user["id"])
+    audit(con, user["username"], "email_change", "user", user["id"], org_id=user.get("org_id"))
+
+
+def _target(con, actor, uid):
+    """The user an administrator acts on. Administrators only ever reach users of their own client (platform staff reach any)."""
+    u = one(con, "SELECT * FROM users WHERE id=?", (uid,))
+    need(u, "user not found", 404)
+    need(actor.get("role") == PLATFORM_ROLE or u.get("org_id") == actor.get("org_id"), "user not found", 404)
+    return u
 
 
 def admin_set_active(con, actor, uid, active):
-    u = one(con, "SELECT * FROM users WHERE id=?", (uid,))
-    need(u, "user not found", 404)
+    u = _target(con, actor, uid)
     need(not u["is_demo"], "the demo account is managed by server settings", 403)
     if not active:
         need(u["id"] != actor["id"], "you cannot disable your own account")
-        others = one(con, "SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND is_demo=0 AND id<>?", (uid,))["n"]
+        where, wargs = _in_org(u.get("org_id"))
+        others = one(con, f"SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND is_demo=0 AND id<>? AND {where}", (uid, *wargs))["n"]
         need(u["role"] != "admin" or others > 0, "at least one active admin must remain")
     con.execute("UPDATE users SET active=? WHERE id=?", (1 if active else 0, uid))
     if not active:
         end_user_sessions(con, uid)
-    audit(con, actor["username"], "enable" if active else "disable", "user", uid, {"username": u["username"]})
+    audit(con, actor["username"], "enable" if active else "disable", "user", uid, {"username": u["username"]}, org_id=u.get("org_id"))
+
+
+def admin_set_role(con, actor, uid, role):
+    """Move a person to another user group. The last administrator of a client cannot be demoted."""
+    u = _target(con, actor, uid)
+    need(role in ROLES, "role must be one of: " + ", ".join(ROLES))
+    need(not u["is_demo"], "the demo account is managed by server settings", 403)
+    need(u["role"] != PLATFORM_ROLE, "platform accounts are managed separately", 403)
+    if u["role"] == "admin" and role != "admin":
+        where, wargs = _in_org(u.get("org_id"))
+        others = one(con, f"SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND is_demo=0 AND id<>? AND {where}", (uid, *wargs))["n"]
+        need(others > 0, "at least one active admin must remain")
+    con.execute("UPDATE users SET role=? WHERE id=?", (role, uid))
+    end_user_sessions(con, uid)                       # the new group applies from the next sign-in
+    audit(con, actor["username"], "set_role", "user", uid, {"username": u["username"], "from": u["role"], "to": role}, org_id=u.get("org_id"))
 
 
 def admin_set_password(con, actor, uid, password):
-    u = one(con, "SELECT * FROM users WHERE id=?", (uid,))
-    need(u, "user not found", 404)
+    u = _target(con, actor, uid)
     need(not u["is_demo"], "the demo account's password is managed by server settings", 403)
     set_password(con, u, password, actor["username"])
 
@@ -243,19 +308,23 @@ def _send_mail(to, subject, text, fallback=None):
     threading.Thread(target=run, daemon=True).start()
 
 
-def start_reset(con, identifier, request_base):
+def start_reset(con, identifier, request_base, scope=None):
     """Always returns quietly, so callers cannot learn whether an account exists."""
     ident = (identifier or "").strip()
     if not ident:
         return
-    u = one(con, "SELECT * FROM users WHERE (username=? OR email=?) AND active=1 AND is_demo=0", (ident, ident))
+    if scope is None:
+        u = one(con, "SELECT * FROM users WHERE (username=? OR email=?) AND active=1 AND is_demo=0", (ident, ident))
+    else:
+        u = _find_login(con, ident, scope)
+        u = u if u and u["active"] and not u["is_demo"] else None
     if not u:
         return
     token = secrets.token_urlsafe(32)
     con.execute("UPDATE reset_tokens SET used=1 WHERE user_id=? AND used=0", (u["id"],))
     con.execute("INSERT INTO reset_tokens(token_hash,user_id,created_at,expires_at) VALUES(?,?,?,?)",
                 (_digest(token), u["id"], now(), _iso(datetime.now() + timedelta(minutes=RESET_MINUTES))))
-    audit(con, u["username"], "reset_requested", "user", u["id"])
+    audit(con, u["username"], "reset_requested", "user", u["id"], org_id=u.get("org_id"))
     link = (os.environ.get("FTZ_BASE_URL") or request_base).rstrip("/") + "/reset?token=" + token
     # The log line is the owner's fallback when email is off, missing for this account, or fails to send.
     logged = f"PASSWORD RESET LINK for '{u['username']}' (valid {RESET_MINUTES} min): {link}\n"
@@ -286,9 +355,10 @@ def demo_credentials():
     return {"username": DEMO_USER, "password": os.environ.get("FTZ_DEMO_PASSWORD") or DEMO_DEFAULT_PASSWORD} if demo_enabled() else None
 
 
-def seed_users(con):
-    """Create accounts from environment variables (only if missing) and manage the demo account."""
+def seed_users(con, org_id=None):
+    """Create accounts from environment variables (only if missing) and manage the demo account. org_id: the client they belong to."""
     notes = []
+    where, wargs = _in_org(org_id)
     env_users = {}
     for pair in filter(None, (os.environ.get("FTZ_USERS") or "").split(";")):
         name, _, pw = pair.partition(":")
@@ -298,28 +368,38 @@ def seed_users(con):
         env_users[os.environ["FTZ_AUTH_USER"]] = (os.environ["FTZ_AUTH_PASSWORD"], os.environ.get("FTZ_AUTH_EMAIL"))
     first = True
     for name, (pw, email) in env_users.items():
-        if not one(con, "SELECT id FROM users WHERE username=?", (name,)):
+        if not one(con, f"SELECT id FROM users WHERE username=? AND {where}", (name, *wargs)):
             try:
-                create_user(con, name, pw, email, role="admin" if first else "user", check_policy=False)
+                create_user(con, name, pw, email, role="admin" if first else "user", check_policy=False, org_id=org_id)
                 notes.append(f"created account '{name}' from environment settings")
             except ApiError as e:
                 notes.append(f"could not create '{name}': {e}")
         first = False
+    if org_id is None:                                  # the original single-database layout also kept the demo login here
+        notes += seed_demo_user(con, None)
+    if not one(con, f"SELECT id FROM users WHERE is_demo=0 AND active=1 AND {where}", wargs):
+        pw = secrets.token_urlsafe(12)
+        create_user(con, "admin", pw, None, role="admin", check_policy=False, org_id=org_id)
+        notes.append(f"NO ACCOUNTS EXISTED - created user 'admin' with one-time password: {pw}  (change it under My Account)")
+    con.commit()
+    return notes
+
+
+def seed_demo_user(con, org_id):
+    """The shared demo login (demo mode only) lives in the demo client; with demo mode off it is switched off."""
+    notes = []
     d = demo_credentials()
-    existing = one(con, "SELECT * FROM users WHERE username=?", (DEMO_USER,))
+    where, wargs = _in_org(org_id)
+    existing = one(con, f"SELECT * FROM users WHERE username=? AND {where}", (DEMO_USER, *wargs))
     if d:
         if existing:
             con.execute("UPDATE users SET password_hash=?, active=1, is_demo=1, role='admin' WHERE id=?", (hash_password(d["password"]), existing["id"]))
         else:
-            create_user(con, DEMO_USER, d["password"], None, role="admin", is_demo=1, check_policy=False)
+            create_user(con, DEMO_USER, d["password"], None, role="admin", is_demo=1, check_policy=False, org_id=org_id)
         notes.append("demo mode ON: demo login is shown on the front page")
     elif existing:
         con.execute("UPDATE users SET active=0 WHERE id=?", (existing["id"],))
         end_user_sessions(con, existing["id"])
-    if not one(con, "SELECT id FROM users WHERE is_demo=0 AND active=1"):
-        pw = secrets.token_urlsafe(12)
-        create_user(con, "admin", pw, None, role="admin", check_policy=False)
-        notes.append(f"NO ACCOUNTS EXISTED - created user 'admin' with one-time password: {pw}  (change it under My Account)")
     con.commit()
     return notes
 
@@ -340,7 +420,7 @@ def mfa_enable(con, user, code):
     need(step, "that code is not right. Check the time on your phone and try the newest code")
     codes, stored = mfa.new_recovery_codes()
     con.execute("UPDATE users SET mfa_enabled=1, mfa_recovery=?, mfa_last_step=? WHERE id=?", (stored, step, user["id"]))
-    audit(con, u["username"], "enable_2fa", "user", u["id"])
+    audit(con, u["username"], "enable_2fa", "user", u["id"], org_id=u.get("org_id"))
     return {"recovery_codes": codes}
 
 
@@ -353,7 +433,7 @@ def mfa_check(con, u, code):
     left = mfa.use_recovery(u.get("mfa_recovery"), code)
     if left is not None:
         con.execute("UPDATE users SET mfa_recovery=? WHERE id=?", (left, u["id"]))
-        audit(con, u["username"], "recovery_code_used", "user", u["id"], {"remaining": len(__import__("json").loads(left))})
+        audit(con, u["username"], "recovery_code_used", "user", u["id"], {"remaining": len(__import__("json").loads(left))}, org_id=u.get("org_id"))
         return True
     return False
 
@@ -364,12 +444,11 @@ def mfa_disable(con, user, password, code):
     need(verify_password(password or "", u["password_hash"]), "your password is not right")
     need(mfa_check(con, u, code), "that code is not right")
     con.execute("UPDATE users SET mfa_secret=NULL, mfa_enabled=0, mfa_recovery=NULL, mfa_last_step=0 WHERE id=?", (u["id"],))
-    audit(con, u["username"], "disable_2fa", "user", u["id"])
+    audit(con, u["username"], "disable_2fa", "user", u["id"], org_id=u.get("org_id"))
 
 
 def admin_reset_mfa(con, actor, uid):
-    u = one(con, "SELECT * FROM users WHERE id=?", (uid,))
-    need(u, "user not found", 404)
+    u = _target(con, actor, uid)
     con.execute("UPDATE users SET mfa_secret=NULL, mfa_enabled=0, mfa_recovery=NULL, mfa_last_step=0 WHERE id=?", (uid,))
     end_user_sessions(con, uid)
-    audit(con, actor["username"], "reset_2fa", "user", uid, {"username": u["username"]})
+    audit(con, actor["username"], "reset_2fa", "user", uid, {"username": u["username"]}, org_id=u.get("org_id"))

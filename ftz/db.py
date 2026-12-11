@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from datetime import datetime
 
@@ -114,6 +115,41 @@ CREATE TABLE IF NOT EXISTS recon_runs(
 """
 
 
+# ------------------------------------------------------------------------------------------------ multi-tenancy
+# Platform (control) database: the clients, their user accounts, sessions, plans and subscription status.
+# Tenant database: one per client (a file on SQLite, a schema on PostgreSQL) with all of that client's business records.
+CONTROL_TABLES = ("users", "sessions", "reset_tokens")
+TENANT_SCHEMA = re.sub(r"CREATE TABLE IF NOT EXISTS (?:users|sessions|reset_tokens)\(.*?\);\n", "", SCHEMA, flags=re.S)
+CONTROL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS orgs(
+  id INTEGER PRIMARY KEY, slug TEXT UNIQUE COLLATE NOCASE NOT NULL, name TEXT NOT NULL, plan TEXT NOT NULL DEFAULT 'starter',
+  status TEXT NOT NULL DEFAULT 'trial', seats INTEGER, trial_ends TEXT, period_end TEXT, store TEXT NOT NULL, notes TEXT,
+  created_at TEXT, created_by TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, org_id INTEGER REFERENCES orgs(id), username TEXT NOT NULL COLLATE NOCASE, email TEXT COLLATE NOCASE,
+  password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', is_demo INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1, created_at TEXT, last_login TEXT,
+  mfa_secret TEXT, mfa_enabled INTEGER NOT NULL DEFAULT 0, mfa_recovery TEXT, mfa_last_step INTEGER NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS users_org_name ON users(org_id, username);
+CREATE UNIQUE INDEX IF NOT EXISTS users_platform_name ON users(username) WHERE org_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email) WHERE email IS NOT NULL;
+CREATE TABLE IF NOT EXISTS sessions(
+  id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reset_tokens(
+  id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY, ts TEXT, user TEXT, action TEXT, entity TEXT, entity_id TEXT, detail TEXT, org_id INTEGER, prev_hash TEXT, hash TEXT);
+"""
+CONTROL_TRIGGERS = """
+DROP TRIGGER IF EXISTS audit_no_update;
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+DROP TRIGGER IF EXISTS audit_no_delete;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+"""
+
+
 def use_pg():
     """True when DATABASE_URL (Supabase / Postgres) is configured; otherwise the SQLite file is used."""
     return pgcompat.enabled()
@@ -140,10 +176,42 @@ def db_path():
 def connect(path=None):
     if use_pg():
         return pgcompat.connect(path)
+    if path and path != ":memory:":
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     con = sqlite3.connect(path or db_path(), timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     return con
+
+
+def platform_path():
+    return os.environ.get("FTZ_PLATFORM_DB") or os.path.join(os.path.dirname(os.path.abspath(db_path())), "platform.db")
+
+
+def tenant_dir():
+    return os.environ.get("FTZ_TENANT_DIR") or os.path.join(os.path.dirname(os.path.abspath(db_path())), "tenants")
+
+
+def connect_platform():
+    """The platform database: clients, user accounts, sessions."""
+    if use_pg():
+        return pgcompat.connect_schema("platform", test_key=platform_path())
+    return connect(platform_path())
+
+
+def tenant_target(store):
+    """Where a client's data lives. '@default' is the original single database (the first client)."""
+    if store == "@default":
+        return "public" if use_pg() else db_path()
+    return store if use_pg() else os.path.join(tenant_dir(), store)
+
+
+def connect_tenant(org):
+    """Open one client's database. Nothing from any other client is reachable through this connection."""
+    store = org["store"]
+    if use_pg():
+        return pgcompat.connect_schema(tenant_target(store), test_key=tenant_target(store) if store != "@default" else db_path())
+    return connect(tenant_target(store))
 
 
 # Columns added after the first release: applied to old databases and new ones alike.
@@ -157,7 +225,7 @@ NEW_COLUMNS = [
     ("activities", "qty2", "REAL"),
     ("inbond_lines", "qty2", "REAL"), ("inbond_lines", "part_no", "TEXT"),
     ("zones", "firms", "TEXT"), ("parts", "mid", "TEXT"), ("ft_filings", "kind", "TEXT DEFAULT 'FT'"),
-    ("users", "mfa_secret", "TEXT"), ("users", "mfa_enabled", "INTEGER NOT NULL DEFAULT 0"), ("users", "mfa_recovery", "TEXT"), ("users", "mfa_last_step", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "org_id", "INTEGER"), ("users", "mfa_secret", "TEXT"), ("users", "mfa_enabled", "INTEGER NOT NULL DEFAULT 0"), ("users", "mfa_recovery", "TEXT"), ("users", "mfa_last_step", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 # Database-level safeguards: they hold even if application code has a bug.
@@ -210,10 +278,10 @@ BEGIN SELECT RAISE(ABORT, 'the lines of an issued invoice cannot be changed'); E
 """
 
 
-def _migrate(con):
+def _migrate(con, new_columns=None, schema=None):
     if use_pg():
-        return _migrate_pg(con)
-    for table, col, decl in NEW_COLUMNS:
+        return _migrate_pg(con, schema or SCHEMA, NEW_COLUMNS if new_columns is None else new_columns)
+    for table, col, decl in (NEW_COLUMNS if new_columns is None else new_columns):
         if col not in [r[1] for r in con.execute(f"PRAGMA table_info({table})")]:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     # Lots created before receipt dates existed: use the admission date (or creation day).
@@ -222,15 +290,39 @@ def _migrate(con):
     con.executescript(TRIGGERS)
 
 
-def _migrate_pg(con):
+def _migrate_pg(con, schema=None, new_columns=None, tenant=True):
     """Postgres: build the schema from the SQLite one. FTZ_SKIP_DDL=1 leaves it alone (the app role then needs no DDL rights)."""
     if os.environ.get("FTZ_SKIP_DDL") == "1":
         return
     has_ext = con.execute("SELECT 1 FROM pg_namespace WHERE nspname='extensions'").fetchone()
     con.executescript("CREATE EXTENSION IF NOT EXISTS citext" + (" WITH SCHEMA extensions" if has_ext else ""))
-    con.executescript(pgcompat.schema_sql(SCHEMA, NEW_COLUMNS))
-    con.execute("""UPDATE lots SET received_on=COALESCE((SELECT entry_date FROM admissions a WHERE a.id=lots.admission_id),
-                   substr(created_at,1,10)) WHERE received_on IS NULL""")
+    con.executescript(pgcompat.schema_sql(schema or SCHEMA, NEW_COLUMNS if new_columns is None else new_columns, tenant=tenant))
+    if tenant:
+        con.execute("""UPDATE lots SET received_on=COALESCE((SELECT entry_date FROM admissions a WHERE a.id=lots.admission_id),
+                       substr(created_at,1,10)) WHERE received_on IS NULL""")
+
+
+def init_tenant(con):
+    """Create (or bring up to date) one client's database: business tables only, no user accounts."""
+    cols = [c for c in NEW_COLUMNS if c[0] not in CONTROL_TABLES]
+    if use_pg():
+        _migrate_pg(con, TENANT_SCHEMA, cols)
+    else:
+        con.executescript(TENANT_SCHEMA)
+        _migrate(con, cols)
+    for k, v in DEFAULT_SETTINGS.items():
+        con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
+    con.commit()
+
+
+def init_control(con):
+    """Create (or bring up to date) the platform database."""
+    if use_pg():
+        _migrate_pg(con, CONTROL_SCHEMA, [], tenant=False)
+    else:
+        con.executescript(CONTROL_SCHEMA)
+        con.executescript(CONTROL_TRIGGERS)
+    con.commit()
 
 
 def init(con):
@@ -250,7 +342,7 @@ def init(con):
 def dump_all(con):
     """Every table as plain rows (Postgres mode backup download)."""
     names = [r[0] for r in con.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY 1").fetchall()]
-    return {t: rows(con, f"SELECT * FROM {t}") for t in names}
+    return {t: rows(con, f"SELECT * FROM {t}") for t in names if t not in CONTROL_TABLES}    # user accounts live in the platform database
 
 
 def now():
@@ -297,10 +389,15 @@ AUDIT_FIELDS = ("ts", "user", "action", "entity", "entity_id", "detail")
 MOVE_FIELDS = ("ts", "lot_id", "kind", "qty", "qty2", "value", "ref_type", "ref_no", "note", "user", "duty")
 
 
-def audit(con, user, action, entity, entity_id, detail=None):
+def audit(con, user, action, entity, entity_id, detail=None, org_id=None):
+    """Append to the hash-chained audit log. org_id is recorded only in the platform database, to tell clients' account events apart."""
     ts, user = now(), user or "unknown"
     detail = json.dumps(detail, default=str) if detail is not None else None
     prev = last_hash(con, "audit")
     h = chain_hash(prev, ts, user, action, entity, str(entity_id), detail)
+    if org_id is not None:
+        con.execute("INSERT INTO audit(ts,user,action,entity,entity_id,detail,org_id,prev_hash,hash) VALUES(?,?,?,?,?,?,?,?,?)",
+                    (ts, user, action, entity, str(entity_id), detail, org_id, prev, h))
+        return
     con.execute("INSERT INTO audit(ts,user,action,entity,entity_id,detail,prev_hash,hash) VALUES(?,?,?,?,?,?,?,?)",
                 (ts, user, action, entity, str(entity_id), detail, prev, h))

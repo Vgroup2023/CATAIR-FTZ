@@ -111,7 +111,7 @@ class TestErpLinksHttp(unittest.TestCase):
         self.assertEqual(self.site.call("POST", f"/api/erp-links/{lid}/delete", {})[0], 200)
 
     def test_demo_data_includes_sample_links(self):
-        links = json.loads(self.site.call("GET", "/api/erp-links")[1])["links"]
+        links = json.loads(self.site.as_demo().call("GET", "/api/erp-links")[1])["links"]
         self.assertTrue(links and all(l["url"].startswith("https://example.com/") for l in links))      # reserved name: harmless
 
 

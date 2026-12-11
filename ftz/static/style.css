@@ -177,3 +177,6 @@ button.grp-head::after{content:"";width:7px;height:7px;border-right:2px solid cu
 button.grp-head{gap:8px;font-size:12px;letter-spacing:.06em;white-space:nowrap}
 button.grp-head::after{flex:none;margin-left:auto}
 @media (max-width:1000px){#menu>a,button.grp-head{font-size:11px;letter-spacing:.03em;padding-left:13px;padding-right:12px}.grp a{margin-left:12px;margin-right:10px;padding-left:13px}}
+
+.who .org-line{margin-top:3px;font-size:11px;color:var(--gold-light);opacity:.9}
+.org-banner{max-width:1240px;margin:0 auto 10px}

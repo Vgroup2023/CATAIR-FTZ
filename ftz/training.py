@@ -41,7 +41,7 @@ SECTIONS = [
         P("Work through the sections in order the first time. Afterwards, use the table of contents to jump to the procedure you need. At the end there is a training record to sign off.")]},
 
     {"id": "first-day", "title": "2. Your first day: sign in and secure your account", "audience": "Everyone", "minutes": 15, "blocks": [
-        OL("Open the web address your administrator gave you. Enter your **user name** and **password**. If you were given a temporary password, change it right away (step 3).",
+        OL("Open the web address your administrator gave you. Enter your **company code** (if the sign-in page shows that box), your **user name** and your **password**. If you were given a temporary password, change it right away (step 3). You can also sign in with your **email address** and no company code.",
            "After you sign in you land on the **Dashboard**. The menu on the left (or across the top on a phone) lists every screen.",
            "Open **My Account** and choose **Change password**. Use at least 10 characters. Common passwords and passwords that contain your user name are refused.",
            "Still in **My Account**, choose **Set up two-factor**. In your authenticator app (Google Authenticator, Microsoft Authenticator, 1Password or Authy) add an account using the setup key shown, then type the 6-digit code and press **Turn on**.",
@@ -49,12 +49,16 @@ SECTIONS = [
            "Optional: choose **Set email**. If your administrator has set up email, you can then reset your own password from the sign-in page.",
            "Optional: install the app on your computer, tablet or phone. Use your browser's **Install app** or **Add to Home Screen** option."),
         NOTE("warn", "Five wrong passwords or codes in a row block sign-in for 15 minutes. Sessions end after 12 hours. On a shared computer always press **Sign out**."),
-        H3("Your role decides what you can do"),
-        TABLE(["Role", "What it can do"], [
-            ["Administrator", "Everything, plus the Users screen, API tokens and the full backup."],
-            ["User", "Day-to-day work: admissions, permits, activity, inventory, in-bond, documents, CATAIR files, reports."],
+        H3("Your user group decides what you can do"),
+        TABLE(["User group", "What it can do"], [
+            ["Administrator", "Everything, plus the Users screen, API tokens, company details and the full backup."],
+            ["Compliance officer", "Admissions, CATAIR filing, in-bond, permits and documents. Can view inventory, reports and the audit log."],
+            ["Warehouse", "Inventory, withdrawals, in-bond movements, zone activity and documents. Can view admissions and permits."],
+            ["Accounts / sales", "Invoices and documents. Can view inventory, admissions and reports."],
+            ["Standard user", "All day-to-day work. Cannot manage users or integrations."],
             ["Auditor (read-only)", "View and export everything. Any attempt to change something shows: \"this is a read-only auditor account\"."]], [2, 5]),
-        P("If you cannot see a menu item or a button, your role is the usual reason. Ask your administrator.")]},
+        P("If you cannot see a menu item or a button, your user group (or your company's plan) is the usual reason. Ask your administrator."),
+        NOTE("info", "Your company's records are kept in a database of their own. People from other companies who use the same service can never see them, and you can never see theirs.")]},
 
     {"id": "tour", "title": "3. Finding your way around", "audience": "Everyone", "minutes": 10, "blocks": [
         P("The menu on the left is grouped into sections: **Foreign-Trade Zone**, **Sales**, **System** and **Account**. Click a section's name to open or close it; the app remembers which ones you keep open, and always opens the section that holds the screen you are on. Inside each section the screens are listed with the most-used first."),
@@ -72,6 +76,8 @@ SECTIONS = [
             ["Integrations & Parts", "Product master, WMS feeds, client ERP connections and API tokens."],
             ["Setup", "Zones, parties and system settings."],
             ["Training & SOP", "This guide, and the downloadable copy."],
+            ["Clients", "Platform staff only: every client company, its plan and status, and its administrators."],
+            ["Platform activity", "Platform staff only: sign-ins and account changes across all clients."],
             ["My Account", "Your password, two-factor and email."],
             ["Users", "Administrators only: accounts, roles, password and two-factor resets."]], [2, 5]),
         H3("The Dashboard"),
@@ -282,7 +288,8 @@ SECTIONS = [
            "Administrators press **+ New token** to let a system push parts, receipts and counts and create e214 drafts. The token is **shown once**: copy it into the other system. Tokens cannot approve anything, withdraw stock or read other data. **Revoke** a token the day the person or system no longer needs it.")]},
 
     {"id": "sop-accounts", "title": "14. SOP 9: Accounts, roles and security", "audience": "Administrator", "minutes": 15, "blocks": [
-        OL("Open **Users** and press **+ New user**. Choose the **Role** (User, Auditor (read-only) or Administrator) and a temporary password of at least 10 characters. Tell the person to change it and set up two-factor on first sign-in.",
+        OL("Open **Users** and press **+ New user**. Choose the **User group** (Administrator, Compliance officer, Warehouse, Accounts / sales, Standard user or Auditor) and a temporary password of at least 10 characters. Tell the person their **company code**, to change the password and to set up two-factor on first sign-in. The top of the Users screen shows how many seats your plan includes.",
+           "**Set group** moves a person to another user group. They are signed out and use the new group from their next sign-in. The last administrator cannot be moved out.",
            "**Set password** replaces a forgotten password. The person is signed out everywhere.",
            "**Disable** stops a person signing in without deleting their history. **Enable** restores access.",
            "**Reset 2FA** removes two-factor for someone who lost their phone, and signs them out. They then set it up again.",
@@ -290,10 +297,32 @@ SECTIONS = [
         TABLE(["Good habit", "Why"], [
             ["One account per person, never shared", "The audit log must show who did what."],
             ["Two-factor on for every administrator", "A stolen password alone is then not enough."],
+            ["Give each person the smallest group that lets them do their job", "A warehouse clerk does not need to see invoices; an accountant does not need to file CATAIR."],
             ["Auditor role for outsiders", "They can see everything and change nothing."],
+            ["Read Account activity (Audit & Export) now and then", "It lists sign-ins and every change to accounts and groups."],
             ["Review the Users list monthly; disable leavers the same day", "Old accounts are the usual way in for the wrong person."],
             ["Revoke unused API tokens", "A token is a key to your data feeds."],
             ["Never type your password or code into a message or email", "No one from IT or support will ask for it."]], [3, 4])]},
+
+    {"id": "sop-platform", "title": "14b. SOP 9b: Platform administration (vendor staff)", "audience": "Platform administrator", "minutes": 15, "blocks": [
+        P("**Purpose:** onboard client companies, keep their subscriptions in order and support their administrators, without ever seeing their records."),
+        OL("Sign in with company code **platform**. You see only **Clients** and **Platform activity**: platform accounts cannot open any client's business data.",
+           "To add a client press **+ New client**. Enter the client's name, a **company code** (the short word they type at sign-in), the plan, a trial length and the first administrator's user name and email. A strong initial password is suggested. Press **Create client**.",
+           "Press **Copy details** and send the company code, user name, password and web address to the client's administrator. The password is shown only once; they change it on first sign-in.",
+           "**Edit** changes the plan, the status, the number of seats, the trial end date and the paid-up-to date, and holds your private notes. Changes take effect at once.",
+           "**Accounts** lists a client's users. You can set a new password, disable or enable a person, or reset two-factor, for example when an administrator is locked out. Each of these is recorded.",
+           "Check **Platform activity** for sign-ins and every change made in this console."),
+        TABLE(["Status", "What happens"], [
+            ["Trial", "Full access until the trial end date, then the client is blocked (shown as expired). Extend by changing the date."],
+            ["Active", "Normal service. Set a **Paid up to** date after each payment."],
+            ["Payment overdue", "Shown after the paid-up date passes. People can still work and see a warning for 7 days."],
+            ["Suspended / canceled / expired", "Nobody from that client can sign in, and anyone signed in is signed out at once. Their data is kept untouched. Set the status back to Active to restore access."]], [2, 5]),
+        TABLE(["Plan", "Seats", "Includes"], [
+            ["Starter", "5", "Core zone work and invoices."],
+            ["Professional", "25", "Adds CATAIR filing and integrations (API tokens, product master feeds, ERP links)."],
+            ["Enterprise", "Unlimited", "Everything."]], [2, 1, 4]),
+        NOTE("info", "A client cannot add users beyond its seats. A downgrade is refused while the client has more active users than the new plan allows."),
+        NOTE("warn", "Keep the platform account's password and two-factor to yourself. It can disable any client. Never share it.")]},
 
     {"id": "checklists", "title": "15. Daily, weekly, monthly and yearly routines", "audience": "Everyone", "minutes": 5, "blocks": [
         H3("Every day"),

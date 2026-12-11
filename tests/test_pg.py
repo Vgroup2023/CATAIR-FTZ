@@ -89,6 +89,19 @@ class TestMigrationFiles(unittest.TestCase):
             self.assertIn(guard, sql)
         self.assertIn("TRUNCATE", sql)
 
+    def test_platform_migration_is_current_and_least_privilege(self):
+        from ftz import platform_sql
+        sql = self.read("_platform.sql")
+        self.assertEqual(sql, platform_sql.platform_migration(), "run tools/make_pg_migration.py")
+        for needle in ("SECURITY DEFINER", "REVOKE ALL ON FUNCTION platform.provision_tenant(text) FROM PUBLIC", "t_[0-9a-f]{10}",
+                       "REVOKE ALL ON platform.tenant_ddl FROM ftz_app", "REVOKE UPDATE, DELETE, TRUNCATE ON platform.audit FROM ftz_app",
+                       "REVOKE ALL ON FUNCTION platform.migrate_tenants() FROM PUBLIC"):
+            self.assertIn(needle, sql)
+        self.assertNotIn("TO ftz_app;\nREVOKE ALL ON FUNCTION platform.migrate_tenants", sql)
+        self.assertNotIn("GRANT EXECUTE ON FUNCTION platform.migrate_tenants", sql)          # only the database owner may re-apply the DDL
+        for table in ("orgs", "users", "sessions", "reset_tokens", "audit", "tenant_ddl"):
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}(", sql.replace("platform.", ""))
+
     def test_security_migration_locks_the_public_api_and_stores_no_secret(self):
         sql = self.read("_ftz_security.sql")
         for needle in ("ENABLE ROW LEVEL SECURITY", "FROM anon", "FROM authenticated", "NOSUPERUSER", "NOBYPASSRLS", "REVOKE UPDATE, DELETE, TRUNCATE ON public.audit, public.movements"):

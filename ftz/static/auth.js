@@ -18,15 +18,19 @@ document.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("cl
 }));
 
 if ($("#login-form")) {
+  const mem = { get() { try { return localStorage.getItem("ftz-org") || ""; } catch (e) { return ""; } }, set(v) { try { localStorage.setItem("ftz-org", v); } catch (e) { /* private mode */ } } };
+  $("#org").value = mem.get();
+  $("#show-org").addEventListener("click", (e) => { e.preventDefault(); $("#org-row").hidden = false; $("#org-alt").hidden = true; $("#org").focus(); });
   fetch("/auth/config").then((r) => r.json()).then((c) => {
     if (c.demo) {
       $("#demo-user").textContent = c.demo.username;
       $("#demo-pass").textContent = c.demo.password;
       $("#demo").hidden = false;
       $("#use-demo").addEventListener("click", () => {
-        $("#username").value = c.demo.username; $("#password").value = c.demo.password; $("#login-form button[type=submit]").focus();
+        $("#org").value = ""; $("#username").value = c.demo.username; $("#password").value = c.demo.password; $("#login-form button[type=submit]").focus();
       });
     }
+    if (c.company_code) { $("#org-row").hidden = false; $("#org-alt").hidden = true; }      // several clients share this service: the code says which is yours
     if (c.contact) {
       document.querySelectorAll("[data-contact]").forEach((el) => (el.hidden = false));
       document.querySelectorAll("[data-contact-link]").forEach((a) => (a.href = "mailto:" + encodeURIComponent(c.contact).replace("%40", "@") + "?subject=" + encodeURIComponent("ERP connection enquiry")));
@@ -39,8 +43,9 @@ if ($("#login-form")) {
   $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault(); const f = e.target; busy(f, true); say($("#login-msg"), "");
     try {
-      const r = await post("/auth/login", { username: f.username.value, password: f.password.value, code: f.code.value });
+      const r = await post("/auth/login", { org: f.org.value.trim(), username: f.username.value, password: f.password.value, code: f.code.value });
       if (r.mfa_required) { $("#code-row").hidden = false; $("#code").focus(); say($("#login-msg"), "Enter the code from your authenticator app."); busy(f, false); return; }
+      mem.set(f.org.value.trim());
       location.href = "/";
     } catch (err) { say($("#login-msg"), err.message, "err"); busy(f, false); (f.code.value ? f.code : f.password).select(); }
   });
@@ -49,7 +54,7 @@ if ($("#login-form")) {
   $("#show-signin").addEventListener("click", (e) => { e.preventDefault(); show(false); });
   $("#forgot-form").addEventListener("submit", async (e) => {
     e.preventDefault(); const f = e.target; busy(f, true); say($("#forgot-msg"), "");
-    try { const r = await post("/auth/forgot", { identifier: f.identifier.value }); say($("#forgot-msg"), r.message, "ok"); }
+    try { const r = await post("/auth/forgot", { identifier: f.identifier.value, org: $("#org").value.trim() }); say($("#forgot-msg"), r.message, "ok"); }
     catch (err) { say($("#forgot-msg"), err.message, "err"); }
     busy(f, false);
   });

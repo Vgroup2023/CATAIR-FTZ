@@ -191,7 +191,8 @@ class IntegrationMixin:
     def create_token(self, name):
         name = str(name or "").strip()
         need(re.match(r"^[A-Za-z0-9 ._-]{2,40}$", name), "token name must be 2-40 letters, numbers, spaces or . _ -")
-        token = "ftz_" + secrets.token_urlsafe(32)
+        slug = getattr(self, "org_slug", None)
+        token = "ftz_" + (f"{slug}." if slug else "") + secrets.token_urlsafe(32)     # the company code tells the server whose database to open
         cur = self.con.execute("INSERT INTO api_tokens(name,token_hash,created_by,created_at) VALUES(?,?,?,?)",
                                (name, hashlib.sha256(token.encode()).hexdigest(), self.user, now()))
         audit(self.con, self.user, "create", "api_token", cur.lastrowid, {"name": name})

@@ -340,7 +340,8 @@ class TestIntegrationHttp(unittest.TestCase):
         self.assertEqual(d.call("GET", "/api/tokens")[0], 403)
 
     def test_entry_worksheet_page_and_integrity_endpoint(self):
-        con = db.connect(os.environ["FTZ_DB"])
+        self.site = self.site.as_demo()                          # the sample records are in the demo client
+        con = self.site.demo_con()
         s = Service(con, "seed")
         lot = min((l for l in s.list_lots() if l["zone_status"] == "PF" and l["qty_on_hand"] > 0), key=lambda l: (l["received_on"], l["id"]))   # FIFO: oldest first
         s.withdraw({"lot_id": lot["id"], "kind": "consumption", "qty": 5, "date": TODAY, "entry_no": "ENT 42/A"})
@@ -355,7 +356,8 @@ class TestIntegrationHttp(unittest.TestCase):
         self.assertEqual(self.site.call("GET", "/api/admissions/1/check")[0], 200)
 
     def test_safeguard_error_is_reported_cleanly(self):
-        con = db.connect(os.environ["FTZ_DB"])
+        self.site = self.site.as_demo()
+        con = self.site.demo_con()
         lot = Service(con).list_lots()[0]
         con.close()
         st, body, _ = self.site.call("POST", "/api/adjustments", {"lot_id": lot["id"], "delta": -10 ** 6, "reason": "test"})

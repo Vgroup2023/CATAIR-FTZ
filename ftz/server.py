@@ -15,10 +15,10 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import auth, db, integration, invoices, pgcompat, rules, training
+from . import access, auth, db, integration, invoices, pgcompat, rules, tenancy, training
 from . import recon
 from .auth import LIMITS
-from .db import audit
+from .db import audit, one, rows
 from .demo import seed_demo_data
 from .service import ApiError, Service
 
@@ -209,7 +209,7 @@ INTEGRATION_ALLOWED = [("POST", r"/api/wms/(receipts|inventory)"), ("POST", r"/a
 PUBLIC_FILES = {"/style.css", "/auth.css", "/auth.js", "/pwa.js", "/logo.png", "/compass.png", "/favicon.png", "/manifest.webmanifest",
                 "/sw.js", "/offline.html", "/offline.js", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png"}
 COOKIE = "ftz_session"
-GATED_JS = ("/app.js", "/ft.js", "/docs.js", "/training.js", "/invoices.js")           # the application code is served only to signed-in users
+GATED_JS = ("/app.js", "/ft.js", "/docs.js", "/training.js", "/invoices.js", "/platform.js")           # the application code is served only to signed-in users
 AUDITOR_CAN_POST = {"/api/ft/check", "/api/ft/decode"}      # calculations that change nothing
 # Scripts only from this site; fonts from Google Fonts; no framing; no plug-ins. Inline styles are allowed (the UI sets some).
 CSP = ("default-src 'self'; script-src 'self' 'inline-speculation-rules'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
@@ -302,22 +302,44 @@ class Handler(BaseHTTPRequestHandler):
             con.rollback()
             raise
 
+    def me_payload(self, con, u):
+        """Who is signed in, for which client, and which parts of the application their group may open."""
+        d = auth.public_user(u)
+        d["role_label"] = access.ROLE_LABELS.get(u["role"], u["role"])
+        if u["role"] == auth.PLATFORM_ROLE:
+            d["platform"] = True
+            d["access"] = {"read": [], "write": []}
+            return d
+        org = tenancy.get_org(con, u.get("org_id"))
+        d["org"] = tenancy.public_org(org) if org else None
+        d["access"] = access.modules_for(u["role"], tenancy.features_of(org) if org else None)
+        return d
+
     # ---- /auth/* (some public, some need a session)
     def auth_route(self, con, method, path, body, user):
         if method == "GET" and path == "/auth/config":
-            return self.json(200, {"demo": auth.demo_credentials(), "email_reset": auth.smtp_ready(),
+            many = one(con, "SELECT COUNT(*) n FROM orgs WHERE slug<>'demo'")["n"] > 1
+            return self.json(200, {"demo": auth.demo_credentials(), "email_reset": auth.smtp_ready(), "company_code": many,
                                    "contact": (os.environ.get("FTZ_CONTACT_EMAIL") or "").strip() or None})
         if method == "POST" and path == "/auth/login":
             uname, ip = str(body.get("username") or "").strip().lower(), self.client_ip()
-            key = f"u:{uname}|{ip}"
+            code = str(body.get("org") or "").strip().lower()
+            key = f"u:{code}|{uname}|{ip}"
             if LIMITS.count(key, 900) >= 5 or LIMITS.count("ip:" + ip, 900) >= 30:
                 raise ApiError("too many sign-in attempts - wait 15 minutes and try again", 429)
-            u = auth.authenticate(con, body.get("username"), str(body.get("password") or ""))
+            scope = auth.login_scope(con, body.get("username"), code)
+            if scope[0] == "ambiguous":
+                raise ApiError("enter your company code", 400)
+            u = auth.authenticate(con, body.get("username"), str(body.get("password") or ""), scope)
             if not u:
                 LIMITS.add(key)
                 LIMITS.add("ip:" + ip)
                 raise ApiError("incorrect user name or password", 401)
-            if u.get("mfa_enabled"):                    # right password: now the second factor
+            if u.get("org_id") is not None:             # right password: is the client's subscription in good standing?
+                problem = tenancy.access_problem(tenancy.get_org(con, u["org_id"]) or {"status": "canceled"})
+                if problem:
+                    raise ApiError(problem, 403)
+            if u.get("mfa_enabled"):                    # the second factor
                 code = str(body.get("code") or "").strip()
                 if not code:
                     return self.json(200, {"mfa_required": True})
@@ -330,14 +352,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError("that code is not right", 401)
                 LIMITS.clear(mkey)
             LIMITS.clear(key)
-            token = self.tx(con, lambda: auth.new_session(con, u["id"]))
-            return self.json(200, {"user": auth.public_user(u)}, cookies=[self.session_cookie(token, auth.SESSION_HOURS * 3600)])
+            token = self.tx(con, lambda: (audit(con, u["username"], "login", "user", u["id"], {"ip": ip}, org_id=u.get("org_id")), auth.new_session(con, u["id"]))[1])
+            return self.json(200, {"user": self.me_payload(con, u)}, cookies=[self.session_cookie(token, auth.SESSION_HOURS * 3600)])
         if method == "POST" and path == "/auth/forgot":
             ident, ip = str(body.get("identifier") or "").strip().lower(), self.client_ip()
-            if LIMITS.count("fip:" + ip, 900) < 5 and LIMITS.count("fid:" + ident, 3600) < 3:
+            code = str(body.get("org") or "").strip().lower()
+            if LIMITS.count("fip:" + ip, 900) < 5 and LIMITS.count(f"fid:{code}|{ident}", 3600) < 3:
                 LIMITS.add("fip:" + ip)
-                LIMITS.add("fid:" + ident)
-                self.tx(con, lambda: auth.start_reset(con, ident, self.base_url()))
+                LIMITS.add(f"fid:{code}|{ident}")
+                scope = auth.login_scope(con, ident, code)
+                if scope[0] in ("org", "email", "platform"):
+                    self.tx(con, lambda: auth.start_reset(con, ident, self.base_url(), scope))
             return self.json(200, {"message": "If an account matches, a password reset link is on its way."})
         if method == "POST" and path == "/auth/reset":
             ip = self.client_ip()
@@ -349,7 +374,7 @@ class Handler(BaseHTTPRequestHandler):
         if user is None:
             raise ApiError("sign in required", 401)
         if method == "GET" and path == "/auth/me":
-            return self.json(200, auth.public_user(user))
+            return self.json(200, self.me_payload(con, user))
         if method == "POST" and path == "/auth/logout":
             self.tx(con, lambda: auth.end_session(con, self.cookie_token()))
             return self.json(200, {"ok": True}, cookies=[self.session_cookie("", 0)])
@@ -373,30 +398,47 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {"message": "Email saved."})
         raise ApiError("not found", 404)
 
-    def admin_route(self, con, method, path, body, user):
-        """User management. Admins only; the shared demo account never qualifies."""
+    def admin_route(self, con, open_tenant, method, path, body, user):
+        """User management for one client. Admins only; the shared demo account never qualifies."""
         if not (user["role"] == "admin" and not user["is_demo"]):
             raise ApiError("administrators only", 403)
+        org = tenancy.get_org(con, user.get("org_id"))
+        need_org = org or {"id": user.get("org_id"), "slug": None, "plan": "enterprise", "status": "active", "seats": None}
         if path.startswith("/api/tokens"):
-            svc = Service(con, user["username"])
+            tcon = open_tenant()
+            svc = Service(tcon, user["username"])
+            svc.org_slug = need_org.get("slug")          # tokens carry the company code so the server knows whose data they open
             if method == "GET" and path == "/api/tokens":
                 return self.json(200, svc.list_tokens())
             if method == "POST" and path == "/api/tokens":
-                return self.json(200, self.tx(con, lambda: svc.create_token(body.get("name"))))   # the secret is shown only once
+                return self.json(200, self.tx(tcon, lambda: svc.create_token(body.get("name"))))   # the secret is shown only once
             m = re.match(r"^/api/tokens/(\d+)/revoke$", path)
             if method == "POST" and m:
-                return self.json(200, self.tx(con, lambda: svc.revoke_token(int(m[1]))))
+                return self.json(200, self.tx(tcon, lambda: svc.revoke_token(int(m[1]))))
             raise ApiError("not found", 404)
         if method == "GET" and path == "/api/users":
-            return self.json(200, auth.list_users(con))
+            return self.json(200, auth.list_users(con, user.get("org_id")))
+        if method == "GET" and path == "/api/users/meta":
+            return self.json(200, {"roles": [{"id": r, "label": access.ROLE_LABELS[r], "help": access.ROLE_HELP[r]} for r in auth.ROLES],
+                                   "seats": {"used": tenancy.seats_used(con, user["org_id"]), "limit": tenancy.seat_limit(need_org)} if org else None,
+                                   "plan": tenancy.plan_of(need_org)["label"] if org else None})
         if method == "POST" and path == "/api/users":
+            limit = tenancy.seat_limit(need_org) if org else None
+            if limit is not None and tenancy.seats_used(con, user["org_id"]) >= limit:
+                raise ApiError(f"your {tenancy.plan_of(org)['label']} plan includes {limit} user(s) and all of them are in use. "
+                               "Disable an account you no longer need, or ask your account manager about a larger plan.", 402)
             uid = self.tx(con, lambda: auth.create_user(con, body.get("username"), str(body.get("password") or ""), body.get("email"),
-                                                        role=body.get("role") or "user"))
-            self.tx(con, lambda: audit(con, user["username"], "create", "user", uid, {"username": body.get("username")}))
+                                                        role=body.get("role") or "user", org_id=user.get("org_id")))
+            self.tx(con, lambda: audit(con, user["username"], "create", "user", uid, {"username": body.get("username"), "role": body.get("role") or "user"},
+                                       org_id=user.get("org_id")))
             return self.json(200, {"id": uid})
         m = re.match(r"^/api/users/(\d+)/reset-2fa$", path)
         if method == "POST" and m:
             self.tx(con, lambda: auth.admin_reset_mfa(con, user, int(m[1])))
+            return self.json(200, {"ok": True})
+        m = re.match(r"^/api/users/(\d+)/role$", path)
+        if method == "POST" and m:
+            self.tx(con, lambda: auth.admin_set_role(con, user, int(m[1]), str(body.get("role") or "")))
             return self.json(200, {"ok": True})
         m = re.match(r"^/api/users/(\d+)/(enable|disable|password)$", path)
         if method == "POST" and m:
@@ -408,13 +450,75 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {"ok": True})
         raise ApiError("not found", 404)
 
+    def token_user(self, con, token, tcons):
+        """An integration token carries its client's company code (ftz_<code>.<secret>); older tokens belong to the first client."""
+        rest = token[4:] if token.startswith("ftz_") else ""
+        org = tenancy.get_org_by_slug(con, rest.split(".", 1)[0]) if "." in rest else one(con, "SELECT * FROM orgs WHERE store='@default'")
+        if not org:
+            return None, None
+        problem = tenancy.access_problem(org)
+        if problem:
+            raise ApiError(problem, 403)
+        if "integrations" not in tenancy.features_of(org):
+            raise ApiError("your plan does not include integrations and API tokens", 402)
+        tcon = db.connect_tenant(org)
+        tcons.append(tcon)
+        user = integration.find_token(tcon, token)
+        if user:
+            user["org_id"] = org["id"]
+        return user, org
+
+    def platform_route(self, con, method, path, body, user):
+        """The vendor's console: clients, plans, subscription status. Never reaches any client's business data."""
+        if user["role"] != auth.PLATFORM_ROLE:
+            raise ApiError("platform administrators only", 403)
+        if method == "GET" and path == "/api/platform/overview":
+            orgs = []
+            for o in tenancy.list_orgs(con):
+                orgs.append({**{k: o[k] for k in ("id", "slug", "name", "plan", "status", "seats", "trial_ends", "period_end", "notes", "created_at")},
+                             "effective_status": tenancy.effective_status(o), "usage": tenancy.usage(con, o)})
+            return self.json(200, {"orgs": orgs, "statuses": list(tenancy.STATUSES), "trial_days": tenancy.TRIAL_DAYS,
+                                   "plans": [{"id": k, "label": v["label"], "seats": v["seats"], "features": [tenancy.FEATURE_TEXT[f] for f in v["features"]]}
+                                             for k, v in tenancy.PLANS.items()]})
+        if method == "POST" and path == "/api/platform/orgs":
+            ip = self.client_ip()
+            if LIMITS.count("neworg:" + ip, 3600) >= 20:
+                raise ApiError("too many clients created from this address; wait an hour", 429)
+            LIMITS.add("neworg:" + ip)
+            org = tenancy.create_org(con, user["username"], body.get("name"), body.get("slug"), body.get("plan") or "starter", body.get("status") or "trial",
+                                     body.get("trial_days"), body.get("admin_username"), body.get("admin_email"), str(body.get("admin_password") or ""))
+            return self.json(200, {"id": org["id"], "slug": org["slug"]})
+        m = re.match(r"^/api/platform/orgs/(\d+)$", path)
+        if method == "PUT" and m:
+            org = tenancy.update_org(con, user["username"], int(m[1]), body)
+            return self.json(200, {"id": org["id"]})
+        m = re.match(r"^/api/platform/orgs/(\d+)/users$", path)
+        if method == "GET" and m:
+            return self.json(200, auth.list_users(con, int(m[1])))
+        m = re.match(r"^/api/platform/orgs/(\d+)/users/(\d+)/(password|reset-2fa|enable|disable)$", path)
+        if method == "POST" and m:
+            oid, uid = int(m[1]), int(m[2])
+            if not one(con, "SELECT id FROM users WHERE id=? AND org_id=?", (uid, oid)):
+                raise ApiError("user not found", 404)
+            if m[3] == "password":
+                self.tx(con, lambda: auth.admin_set_password(con, user, uid, str(body.get("password") or "")))
+            elif m[3] == "reset-2fa":
+                self.tx(con, lambda: auth.admin_reset_mfa(con, user, uid))
+            else:
+                self.tx(con, lambda: auth.admin_set_active(con, user, uid, m[3] == "enable"))
+            return self.json(200, {"ok": True})
+        if method == "GET" and path == "/api/platform/audit":
+            return self.json(200, rows(con, "SELECT a.ts, a.user, a.action, a.entity, a.entity_id, a.detail, o.slug org FROM audit a "
+                                            "LEFT JOIN orgs o ON o.id=a.org_id ORDER BY a.id DESC LIMIT 300"))
+        raise ApiError("not found", 404)
+
     def handle_any(self, method):
         url = urlparse(self.path)
         path, query = url.path, {k: v[0] for k, v in parse_qs(url.query).items()}
         if path == "/healthz":
             if query.get("deep"):                         # for uptime monitors: proves the database answers, reveals nothing else
                 try:
-                    con = db.connect()
+                    con = db.connect_platform()
                     try:
                         con.execute("SELECT 1").fetchone()
                     finally:
@@ -436,19 +540,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static("/reset.html")
             if method == "GET" and path in ("/security", "/privacy"):
                 return self.static(path + ".html")
-            con = db.connect()
+            con = db.connect_platform()
+            tcons = []
+
+            def open_tenant():                                   # a client's database is opened only when its own data is needed
+                if not tcons:
+                    tcons.append(db.connect_tenant(org))
+                return tcons[0]
             try:
+                org, user = None, None
                 bearer = self.headers.get("Authorization") or ""
                 if bearer.startswith("Bearer "):
-                    user = integration.find_token(con, bearer[7:].strip())
+                    user, org = self.token_user(con, bearer[7:].strip(), tcons)
                     if not user:
                         raise ApiError("invalid or revoked API token", 401)
                     if not any(m == method and re.fullmatch(p, path) for m, p in INTEGRATION_ALLOWED):
                         raise ApiError("this API token cannot use that endpoint", 403)
                 else:
                     user = auth.session_user(con, self.cookie_token())
-                if user and user.get("role") == "auditor" and method != "GET" and not path.startswith("/auth/") and path not in AUDITOR_CAN_POST:
-                    raise ApiError("this is a read-only auditor account: it can view and export records but not change them", 403)
+                    if user and user.get("org_id") is not None:
+                        org = tenancy.get_org(con, user["org_id"])
+                        if not org or tenancy.access_problem(org):     # a suspended or expired client is signed out everywhere at once
+                            user, org = None, None
+                features = tenancy.features_of(org) if org else None
+                if user and user["role"] != "integration" and not path.startswith(("/auth/", "/api/platform")):
+                    if user["role"] == auth.PLATFORM_ROLE:
+                        if path.startswith(("/api/", "/print/", "/export/", "/backup")):
+                            raise ApiError("platform accounts manage clients only; they cannot open any client's records", 403)
+                    else:
+                        denied = access.refusal(user["role"], method, path, features, AUDITOR_CAN_POST)
+                        if denied:
+                            raise ApiError(denied[1], denied[0])
                 if path.startswith("/auth/"):
                     return self.auth_route(con, method, path, body, user)
                 if method == "GET" and path == "/":
@@ -459,13 +581,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(302, "", "text/plain", {"Location": "/"})
                 if method == "GET" and path in GATED_JS:
                     return self.static(path)
+                if path.startswith("/api/platform"):
+                    return self.platform_route(con, method, path, body, user)
                 if path.startswith(("/api/users", "/api/tokens")):
-                    return self.admin_route(con, method, path, body, user)
+                    return self.admin_route(con, open_tenant, method, path, body, user)
                 if method != "GET" and path.startswith("/api/erp-links") and user.get("is_demo"):
                     raise ApiError("the shared demo account cannot change client ERP links", 403)   # a public login must not plant links others may click
                 if method != "GET" and path == "/api/invoices/profile" and not (user["role"] == "admin" and not user["is_demo"]):
                     raise ApiError("only an administrator can change the company details printed on invoices", 403)
-                svc = Service(con, user["username"])
+                if org is None:
+                    raise ApiError("this account is not attached to a client", 403)
+                if method == "GET" and path == "/api/account-audit":          # sign-ins, password and user changes, kept in the platform database
+                    if user["role"] not in ("admin", "auditor"):
+                        raise ApiError("administrators and auditors only", 403)
+                    return self.json(200, rows(con, "SELECT ts, user, action, entity, entity_id, detail FROM audit WHERE org_id=? ORDER BY id DESC LIMIT 300", (org["id"],)))
+                tcon = open_tenant()
+                svc = Service(tcon, user["username"])
+                svc.org_slug = org["slug"]
                 if method == "GET" and path.startswith("/print/"):
                     m = re.match(r"^/print/(\w+)/([^/]+)$", path)
                     if not m:
@@ -480,26 +612,28 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": (
                         f"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'nonce-{nonce}'; base-uri 'none'; frame-ancestors 'none'")})
                 if method == "GET" and path.startswith("/export/"):
-                    return self.export(con, path.split("/")[2].removesuffix(".csv"))
+                    return self.export(tcon, path.split("/")[2].removesuffix(".csv"))
                 if method == "GET" and path == "/backup":
                     if not (user["role"] == "admin" and not user["is_demo"]):
                         raise ApiError("administrators only", 403)  # the backup contains every account's password hash
-                    return self.backup(con)
+                    return self.backup(tcon)
                 if method == "GET" and path == "/training/guide.odt":
                     return self.send(200, odt_bytes(), "application/vnd.oasis.opendocument.text", {
                         "Content-Disposition": 'attachment; filename="FTZ-Control-Training-and-SOP.odt"', "Content-Security-Policy": "default-src 'none'; sandbox"})
                 dl = re.fullmatch(r"/api/documents/(\d+)/download", path) if method == "GET" else None
                 if dl:
-                    name, ctype, data = self.tx(con, lambda: svc.doc_download(int(dl[1])))
+                    name, ctype, data = self.tx(tcon, lambda: svc.doc_download(int(dl[1])))
                     ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
                     return self.send(200, data, ctype, {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}",
                                                       "Content-Security-Policy": "default-src 'none'; sandbox"})
                 for m, rx, fn in ROUTES:
                     mt = rx.match(path)
                     if m == method and mt:
-                        return self.json(200, self.tx(con, lambda: fn(svc, mt, body, query)))
+                        return self.json(200, self.tx(tcon, lambda: fn(svc, mt, body, query)))
                 raise ApiError("not found", 404)
             finally:
+                for t in tcons:
+                    t.close()
                 con.close()
         except ApiError as ex:
             self.json(ex.status, {"errors": ex.errors})
@@ -529,6 +663,10 @@ class Handler(BaseHTTPRequestHandler):
             dst = os.path.join(d, "backup.db")
             out = sqlite3.connect(dst)
             con.backup(out)
+            for t in db.CONTROL_TABLES:                   # accounts that predate multi-tenancy may linger here; they never go into a backup
+                out.execute(f"DROP TABLE IF EXISTS {t}")
+            out.commit()
+            out.execute("VACUUM")
             out.close()
             with open(dst, "rb") as fh:
                 data = fh.read()
@@ -563,11 +701,29 @@ def check_database():
 
 def make_server(host="127.0.0.1", port=8214):
     check_database()
-    con = db.connect()
-    db.init(con)
-    notes = auth.seed_users(con)
-    if auth.demo_enabled() and seed_demo_data(con):
-        notes.append("demo mode: sample data loaded")
+    con = db.connect_platform()
+    try:
+        notes = tenancy.bootstrap(con)
+    except Exception as ex:
+        if db.use_pg() and "does not exist" in str(ex):          # the platform layer has not been installed in this database yet
+            sys.stderr.write("FTZ cannot start: the multi-client platform tables are missing. Apply supabase/migrations/20261211000000_platform.sql "
+                             "to the database first (see SAAS.md), then restart.\n")
+            sys.stderr.flush()
+            time.sleep(int(os.environ.get("FTZ_DB_FAIL_PAUSE", "90")))      # do not crash-loop against the database
+            sys.exit(1)
+        raise
+    demo = tenancy.get_org_by_slug(con, "demo")
+    if auth.demo_enabled():
+        demo = tenancy.ensure_demo_org(con)
+    if demo:                                              # the demo login lives in its own client, never among real data
+        notes += auth.seed_demo_user(con, demo["id"])
+        if auth.demo_enabled():
+            tcon = db.connect_tenant(demo)
+            try:
+                if seed_demo_data(tcon):
+                    notes.append("demo mode: sample data loaded")
+            finally:
+                tcon.close()
     con.close()
     srv = ThreadingHTTPServer((host, port), Handler)
     srv.notes = notes

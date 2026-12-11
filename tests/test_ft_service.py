@@ -151,14 +151,17 @@ class TestFtHttp(unittest.TestCase):
         self.assertEqual(self.j("POST", f"/api/ft/{saved['id']}/export", {"mode": "batch"})[0], 400)       # password required
 
     def test_demo_sample_filing_exists_and_is_valid(self):
-        st, lst = self.j("GET", "/api/ft")
+        demo = self.site.as_demo()                                  # demo mode keeps its sample data in a client of its own
+        lst = json.loads(demo.call("GET", "/api/ft")[1])
         self.assertTrue(lst, "the demo should ship a sample FT filing")
-        st, f = self.j("GET", f"/api/ft/{lst[0]['id']}")
+        f = json.loads(demo.call("GET", f"/api/ft/{lst[0]['id']}")[1])
         self.assertTrue(f["check"]["ok"], f["check"]["errors"])
 
     def test_from_admission_and_permissions(self):
-        st, adm = self.j("GET", "/api/admissions")
-        st, f = self.j("POST", f"/api/ft/from-admission/{adm[0]['id']}")
+        demo = self.site.as_demo()
+        adm = json.loads(demo.call("GET", "/api/admissions")[1])
+        st, body, _ = demo.call("POST", f"/api/ft/from-admission/{adm[0]['id']}")
+        f = json.loads(body)
         self.assertEqual(st, 200)
         self.assertTrue(f["notes"])
         # integration tokens must not reach filings; anonymous visitors neither

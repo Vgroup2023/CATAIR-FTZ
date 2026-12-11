@@ -58,3 +58,13 @@ CBP recordkeeping periods apply to these records; keep backups for the period yo
 
 ## Before real use
 Set the IT/TE/IE transit days for your port (Setup → Settings), use strong unique passwords, and have your broker confirm the rules encoded in the app.
+
+
+## Multi-client settings
+| Variable | Meaning |
+|---|---|
+| `FTZ_PLATFORM_USER`, `FTZ_PLATFORM_PASSWORD`, `FTZ_PLATFORM_EMAIL` | The vendor's platform administrator (created once, if none exists). Sign in with company code `platform`. |
+| `FTZ_ORG_NAME`, `FTZ_ORG_SLUG` | Name and company code of the first client (the existing database). Defaults: Globlexus Group / `globlexus`. |
+| `FTZ_PLATFORM_DB`, `FTZ_TENANT_DIR` | SQLite only: where the platform database and the clients' database files live (default: next to `FTZ_DB`). |
+
+See SAAS.md for onboarding clients and for upgrading an existing PostgreSQL deployment.
