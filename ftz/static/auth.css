@@ -1,6 +1,6 @@
 body.auth{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100vh;background:var(--bg)}
 body.auth.solo{grid-template-columns:1fr}
-.hero{background:linear-gradient(160deg,#06122b,#0d2250 55%,#1a3a78);color:#e8eefb;padding:56px clamp(24px,6vw,84px);display:flex;flex-direction:column;justify-content:center;gap:14px}
+.hero{background:linear-gradient(160deg,#0a143d,#14257d 60%,#233aa1);color:#e8eefb;padding:56px clamp(24px,6vw,84px);display:flex;flex-direction:column;justify-content:center;gap:14px}
 .hero-logo{width:min(300px,70%);border-radius:12px;border:1px solid rgba(234,207,134,.5);margin-bottom:12px}
 .hero h1{font-size:clamp(26px,3.4vw,38px);line-height:1.15;margin:0;color:#fff}
 .hero .lead{font-size:16px;color:#c9d6f0;margin:0 0 6px;max-width:34em}
@@ -35,7 +35,7 @@ body.auth.landing{display:block}
 .eyebrow{margin:6px 0 0;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-light);font-weight:700}
 .hero h1 span{display:block;color:var(--gold-light)}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 0}
-.btn.gold{background:var(--accent);border-color:var(--accent);color:#141414;font-weight:700}
+.btn.gold{background:var(--gold);border-color:var(--gold-rim);color:#141d5d;font-weight:700}
 .btn.ghost-light{background:transparent;color:#e8eefb;border-color:rgba(232,238,251,.45)}
 .btn.ghost-light:hover{border-color:var(--gold-light)}
 .mk{max-width:1120px;margin:0 auto;padding:64px clamp(20px,5vw,48px)}
@@ -57,7 +57,7 @@ body.auth.landing{display:block}
 .cards.three{margin-top:6px}
 .fine{font-size:12px;color:var(--mute);max-width:60em}
 .contact{margin:18px 0 0}
-.band{max-width:none;background:linear-gradient(160deg,#06122b,#0d2250 55%,#1a3a78);color:#e8eefb;text-align:center}
+.band{max-width:none;background:linear-gradient(160deg,#0a143d,#14257d 60%,#233aa1);color:#e8eefb;text-align:center}
 .band h2{color:#fff}
 .ticks{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;max-width:1000px;margin:20px auto 26px;padding:0;text-align:left}
 .ticks li{padding-left:28px;position:relative}.ticks li:before{content:"\2713";position:absolute;left:0;color:var(--gold-light);font-weight:800}
