@@ -134,12 +134,18 @@ const NAV = [
   ["reports", "Reports"], ["integration", "Integrations & Parts"], ["setup", "Setup"], ["audit", "Audit & Export"], ["training", "Training & SOP"], ["sep", "Account"], ["account", "My Account"], ["users", "Users"],
 ];
 const VIEWS = {};
+let lastView = null;
+/* Each tab opens as a raised popup sheet: a title bar with a Close button (back to the Dashboard), and a pop-up animation when you switch tabs. */
+const sheetBar = (name) => h("div", { class: "sheet-top" }, h("b", {}, (NAV.find(([k]) => k === name) || [0, name])[1]),
+  name === "dashboard" ? null : h("button", { class: "sm", type: "button", "aria-label": "Close and return to the Dashboard", onclick: () => go("dashboard") }, "✕ Close"));
 async function go(name, arg) {
   location.hash = name;
   document.querySelectorAll("#menu a").forEach((a) => a.classList.toggle("on", a.dataset.v === name));
-  view.replaceChildren(h("div", { class: "empty" }, "Loading…"));
-  try { L = await get("/api/lookups"); view.replaceChildren(await VIEWS[name](arg)); }
-  catch (e) { view.replaceChildren(h("div", { class: "errs" }, (e.errors || [String(e)]).join("; "))); }
+  if (name !== lastView) { view.classList.remove("pop"); void view.offsetWidth; view.classList.add("pop"); }
+  lastView = name;
+  view.replaceChildren(sheetBar(name), h("div", { class: "empty" }, "Loading…"));
+  try { L = await get("/api/lookups"); view.replaceChildren(sheetBar(name), await VIEWS[name](arg)); }
+  catch (e) { view.replaceChildren(sheetBar(name), h("div", { class: "errs" }, (e.errors || [String(e)]).join("; "))); }
 }
 const refresh = () => go((location.hash || "#dashboard").slice(1));
 async function act(fn, msg) {   // run an action, toast result, or show its errors
