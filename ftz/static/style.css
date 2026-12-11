@@ -142,9 +142,6 @@ aside{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar
 .modal.narrow>div{width:calc(min(560px,100%) - .5in)}
 
 /* Sidebar sections open and close like drop-downs */
-button.grp-head{display:flex;width:100%;align-items:center;justify-content:space-between;background:none;border:0;border-radius:0;box-shadow:none;color:var(--gold-light);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;text-align:left;padding:14px 20px 6px;min-height:0}
-button.grp-head:hover{background:none;filter:none;color:#fff}
-button.grp-head:active{transform:none}
 button.grp-head::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease;margin-right:2px}
 .grp.open>button.grp-head::after{transform:rotate(45deg)}
 .grp-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s ease}
@@ -152,3 +149,31 @@ button.grp-head::after{content:"";width:7px;height:7px;border-right:2px solid cu
 .grp-inner{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 0s .22s}
 .grp.open .grp-inner{visibility:visible;transition-delay:0s}
 @media (prefers-reduced-motion:reduce){.grp-body,.grp-inner,button.grp-head::after{transition:none}}
+
+/* Sidebar push-buttons: the main tabs are glossy blisters that pop out; the screens inside are slightly raised keys.
+   Everything presses down when clicked, and an open section stays pushed in. */
+:root{--blister:linear-gradient(180deg,rgba(255,255,255,.30) 0%,rgba(255,255,255,.08) 50%,rgba(255,255,255,0) 51%),linear-gradient(180deg,#4a67d8 0%,#2f4cc0 52%,#1f3498 100%);
+--blister-down:linear-gradient(180deg,rgba(0,0,0,.2),rgba(0,0,0,.02) 65%),linear-gradient(180deg,#1b2d8a,#223aa1);--key-shadow:rgba(4,8,40,.62)}
+#menu>a,button.grp-head{display:flex;width:calc(100% - 20px);align-items:center;justify-content:space-between;margin:12px 10px 4px;padding:10px 16px;border:1px solid rgba(255,255,255,.32);border-radius:16px;
+  background:var(--blister);color:#fff;font-size:12.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;text-align:left;text-shadow:0 1px 1px rgba(5,10,45,.65);min-height:0;
+  box-shadow:0 4px 0 #0a1450,0 8px 12px rgba(2,6,30,.5),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 3px rgba(5,10,60,.35);cursor:pointer;
+  transition:transform .08s ease,box-shadow .08s ease,filter .15s ease}
+#menu>a:hover,button.grp-head:hover{filter:brightness(1.12);background:var(--blister);color:#fff}
+#menu>a:active,button.grp-head:active,.grp.open>button.grp-head{transform:translateY(3px);background:var(--blister-down);filter:none;
+  box-shadow:0 1px 0 #0a1450,inset 0 4px 10px rgba(2,6,40,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+#menu>a.on{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 50%),var(--gold);border-color:var(--gold-rim);color:#141d5d;text-shadow:0 1px 0 rgba(255,255,255,.4);
+  transform:translateY(3px);box-shadow:0 1px 0 var(--gold-rim),inset 0 3px 6px rgba(120,80,0,.4),inset 0 1px 0 rgba(255,255,255,.6)}
+.grp-inner{padding:3px 0 8px}
+.grp a{margin:5px 12px 6px 16px;padding:9px 16px;border:1px solid rgba(255,255,255,.15);border-radius:999px;font-weight:600;
+  background:linear-gradient(180deg,rgba(255,255,255,.19),rgba(255,255,255,.05));
+  box-shadow:0 2px 0 var(--key-shadow),0 4px 6px rgba(2,6,30,.28),inset 0 1px 0 rgba(255,255,255,.32);
+  transition:transform .07s ease,box-shadow .07s ease,background .15s ease}
+.grp a:hover{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.1))}
+.grp a:active{transform:translateY(2px);box-shadow:0 0 0 var(--key-shadow),inset 0 2px 5px rgba(2,6,40,.5)}
+.grp a.on{background:var(--gold);border-color:var(--gold-rim);color:#141d5d;font-weight:800;transform:translateY(1px);
+  box-shadow:0 1px 0 var(--gold-rim),inset 0 2px 4px rgba(120,80,0,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+#menu>a:focus-visible,button.grp-head:focus-visible,.grp a:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#menu>a,button.grp-head,.grp a{transition:none}}
+button.grp-head{gap:8px;font-size:12px;letter-spacing:.06em;white-space:nowrap}
+button.grp-head::after{flex:none;margin-left:auto}
+@media (max-width:1000px){#menu>a,button.grp-head{font-size:11px;letter-spacing:.03em;padding-left:13px;padding-right:12px}.grp a{margin-left:12px;margin-right:10px;padding-left:13px}}
