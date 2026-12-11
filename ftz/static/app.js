@@ -153,7 +153,7 @@ async function act(fn, msg) {   // run an action, toast result, or show its erro
   catch (e) { if (e.errors) { alert(e.errors.join("\n")); return null; } throw e; }
 }
 function buildShell() {
-  $("#menu").append(...NAV.filter(([k]) => k !== "users" || isAdmin()).map(([k, t]) => k === "sep" ? h("div", { class: "sep" }, t) : h("a", { "data-v": k, onclick: () => go(k) }, t)));
+  $("#menu").append(...NAV.filter(([k]) => k !== "users" || isAdmin()).map(([k, t]) => k === "sep" ? h("div", { class: "sep" }, t) : h("a", { "data-v": k, onclick: () => { document.querySelectorAll(".modal").forEach((m) => m.remove()); go(k); } }, t)));   // choosing another tab closes any open popup
   const menuBtn = $("#menu-btn"), closeNav = () => { document.body.classList.remove("nav-open"); menuBtn.setAttribute("aria-expanded", "false"); };   // phones: the sidebar slides in
   menuBtn.addEventListener("click", () => menuBtn.setAttribute("aria-expanded", String(document.body.classList.toggle("nav-open"))));
   $("#scrim").addEventListener("click", closeNav); $("#menu").addEventListener("click", closeNav);
