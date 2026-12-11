@@ -129,3 +129,11 @@ td a,.sub a,.alert a{color:var(--link);white-space:nowrap}td a:hover{text-decora
 @media (max-width:760px){#view.sheet{border-radius:16px;padding:0 12px 14px;min-height:0}.sheet-top{margin:0 -12px 10px;padding:9px 12px;border-radius:15px 15px 0 0}main{padding:10px}}
 @media (prefers-reduced-motion:reduce){#view.pop,.modal>div,.stat{animation:none;transition:none}}
 @media print{#view.sheet{box-shadow:none;border:0;padding:0;border-radius:0}.sheet-top{display:none}main{background:none}}
+
+/* Popup windows stay inside the content area: the sidebar is never covered. On phones the sidebar is a slide-in drawer, so the popup may use the whole screen (and sits above the top bar). */
+:root{--side-w:220px}
+@media (max-width:1000px){:root{--side-w:190px}}
+.modal{left:var(--side-w)}
+@media (max-width:599px){:root{--side-w:0px}.modal{z-index:35}}
+/* A long menu scrolls inside the sidebar instead of pushing the whole page past the screen */
+aside{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
