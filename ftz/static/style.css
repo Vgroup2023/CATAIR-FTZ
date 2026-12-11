@@ -140,3 +140,15 @@ aside{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar
 /* Popup windows are half an inch smaller than the space available, in width and in height; long content scrolls inside the popup */
 .modal>div{width:calc(min(1100px,100%) - .5in);max-height:calc(100vh - 8vh - .5in);max-height:calc(100dvh - 8vh - .5in);overflow-y:auto;overscroll-behavior:contain}
 .modal.narrow>div{width:calc(min(560px,100%) - .5in)}
+
+/* Sidebar sections open and close like drop-downs */
+button.grp-head{display:flex;width:100%;align-items:center;justify-content:space-between;background:none;border:0;border-radius:0;box-shadow:none;color:var(--gold-light);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;text-align:left;padding:14px 20px 6px;min-height:0}
+button.grp-head:hover{background:none;filter:none;color:#fff}
+button.grp-head:active{transform:none}
+button.grp-head::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease;margin-right:2px}
+.grp.open>button.grp-head::after{transform:rotate(45deg)}
+.grp-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s ease}
+.grp.open>.grp-body{grid-template-rows:1fr}
+.grp-inner{overflow:hidden;min-height:0;visibility:hidden;transition:visibility 0s .22s}
+.grp.open .grp-inner{visibility:visible;transition-delay:0s}
+@media (prefers-reduced-motion:reduce){.grp-body,.grp-inner,button.grp-head::after{transition:none}}

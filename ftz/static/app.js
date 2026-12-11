@@ -128,10 +128,13 @@ const STATUS_OPTS = () => Object.entries(L.zone_statuses).map(([k, v]) => [k, `$
 const MODE_OPTS = () => opts(L.modes.map((m) => [m, m]));
 
 /* ---------- routing ---------- */
+/* The menu: items after a "sep" belong to that section, which opens and closes like a drop-down. Order inside each section is by importance and how often it is used. */
 const NAV = [
-  ["dashboard", "Dashboard"], ["sep", "Foreign-Trade Zone"], ["admissions", "e214 Admissions"], ["catair", "CATAIR FT Filing"], ["documents", "Documents"], ["permits", "e216 Permits & Activity"],
-  ["inventory", "Zone Inventory"], ["sep", "Bonded movements"], ["inbonds", "In-Bond IT · TE · IE"], ["sep", "Sales"], ["invoices", "Invoices"], ["sep", "System"],
-  ["reports", "Reports"], ["integration", "Integrations & Parts"], ["setup", "Setup"], ["audit", "Audit & Export"], ["training", "Training & SOP"], ["sep", "Account"], ["account", "My Account"], ["users", "Users"],
+  ["dashboard", "Dashboard"],
+  ["sep", "Foreign-Trade Zone"], ["inventory", "Zone Inventory"], ["admissions", "e214 Admissions"], ["catair", "CATAIR FT Filing"], ["inbonds", "In-Bond IT · TE · IE"], ["permits", "e216 Permits & Activity"], ["documents", "Documents"],
+  ["sep", "Sales"], ["invoices", "Invoices"],
+  ["sep", "System"], ["reports", "Reports"], ["audit", "Audit & Export"], ["integration", "Integrations & Parts"], ["setup", "Setup"], ["training", "Training & SOP"],
+  ["sep", "Account"], ["account", "My Account"], ["users", "Users"],
 ];
 const VIEWS = {};
 let lastView = null;
@@ -141,6 +144,7 @@ const sheetBar = (name) => h("div", { class: "sheet-top" }, h("b", {}, (NAV.find
 async function go(name, arg) {
   location.hash = name;
   document.querySelectorAll("#menu a").forEach((a) => a.classList.toggle("on", a.dataset.v === name));
+  const sect = document.querySelector(`#menu a[data-v="${name}"]`); const grp = sect && sect.closest(".grp"); if (grp && !grp.classList.contains("open") && name !== lastView) grp.openIt();
   if (name !== lastView) { view.classList.remove("pop"); void view.offsetWidth; view.classList.add("pop"); }
   lastView = name;
   view.replaceChildren(sheetBar(name), h("div", { class: "empty" }, "Loading…"));
@@ -153,10 +157,25 @@ async function act(fn, msg) {   // run an action, toast result, or show its erro
   catch (e) { if (e.errors) { alert(e.errors.join("\n")); return null; } throw e; }
 }
 function buildShell() {
-  $("#menu").append(...NAV.filter(([k]) => k !== "users" || isAdmin()).map(([k, t]) => k === "sep" ? h("div", { class: "sep" }, t) : h("a", { "data-v": k, onclick: () => { document.querySelectorAll(".modal").forEach((m) => m.remove()); go(k); } }, t)));   // choosing another tab closes any open popup
+  const link = ([k, t]) => h("a", { "data-v": k, onclick: () => { document.querySelectorAll(".modal").forEach((m) => m.remove()); go(k); } }, t);
+  const store = { get() { try { return JSON.parse(localStorage.getItem("ftz-nav-open")) || null; } catch (e) { return null; } }, set(v) { try { localStorage.setItem("ftz-nav-open", JSON.stringify(v)); } catch (e) { /* private mode: the menu still works */ } } };
+  const items = NAV.filter(([k]) => k !== "users" || isAdmin()), groups = [];
+  const menu = $("#menu");
+  items.forEach((it) => { if (it[0] === "sep") groups.push({ name: it[1], links: [] }); else if (groups.length) groups[groups.length - 1].links.push(it); else menu.append(link(it)); });   // Dashboard stays on top, outside any section
+  const open = new Set(store.get() || ["Foreign-Trade Zone"]);
+  groups.forEach((g, i) => {
+    const body = h("div", { class: "grp-inner", id: "grp-" + i }, g.links.map(link));
+    const headBtn = h("button", { type: "button", class: "grp-head", "aria-controls": "grp-" + i }, g.name);
+    const box = h("div", { class: "grp", "data-g": g.name }, headBtn, h("div", { class: "grp-body" }, body));
+    const set = (on, save) => { box.classList.toggle("open", on); headBtn.setAttribute("aria-expanded", String(on)); on ? open.add(g.name) : open.delete(g.name); if (save) store.set([...open]); };
+    headBtn.addEventListener("click", () => set(!box.classList.contains("open"), true));
+    box.openIt = () => set(true, true);
+    set(open.has(g.name), false);
+    menu.append(box);
+  });
   const menuBtn = $("#menu-btn"), closeNav = () => { document.body.classList.remove("nav-open"); menuBtn.setAttribute("aria-expanded", "false"); };   // phones: the sidebar slides in
   menuBtn.addEventListener("click", () => menuBtn.setAttribute("aria-expanded", String(document.body.classList.toggle("nav-open"))));
-  $("#scrim").addEventListener("click", closeNav); $("#menu").addEventListener("click", closeNav);
+  $("#scrim").addEventListener("click", closeNav); $("#menu").addEventListener("click", (e) => e.target.closest("a") && closeNav());   // only choosing a screen closes the phone drawer
   document.addEventListener("keydown", (e) => e.key === "Escape" && closeNav());
   $("#who").replaceChildren(h("div", { class: "who" }, "Signed in as ", h("b", {}, ME.username), ME.is_demo ? " (demo)" : "", ME.role === "auditor" ? h("div", { class: "tag warn", style: "margin-top:4px" }, "Read-only auditor") : null),
     h("button", { class: "sm signout", onclick: async () => { try { await post("/auth/logout"); } finally { location.href = "/"; } } }, "Sign out"));
