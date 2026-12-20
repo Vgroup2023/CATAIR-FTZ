@@ -1,7 +1,7 @@
 # EDI gateway: design spec (phase 1)
 
 Status: spec approved and merged. **Phase 2 (app side) is built**: outbox, CERT/PROD switch, approvals, queue screens (`ftz/edi.py`, `tests/test_edi.py`).
-Nothing is sent to CBP yet: queued jobs wait for the gateway (phase 3). New tables `ft_outbox` and `ft_transmissions` need the updated tenant DDL applied to each production client (see DEPLOY.md).
+**Phase 3 is built** (`edi_gateway/`, `ftz/gateway_api.py`, `tests/test_gateway.py`): the gateway, the loopback transport and the offline CBP simulator. Still nothing is sent to CBP: the only transport is the simulator, which carries CERT jobs only. The service-center adapter (3b) waits for the chosen service center's specification. New tables `ft_outbox` and `ft_transmissions` need the updated tenant DDL applied to each production client (see DEPLOY.md).
 
 ## Decisions already made
 - Each client files under **its own filer code** (self-filing). The vendor never files on a client's behalf and never holds a filer code.
@@ -77,3 +77,27 @@ Each client supplies: filer code, sender id / site code, office and port codes, 
 - The service center chosen (determines the adapter).
 - Whether the client or we hold the service-center account.
 - Current CATAIR/ABI versions from CBP.
+
+
+## Phase 3 as built
+
+**Doorway (app):** `ftz/gateway_api.py`. One machine credential, `FTZ_GATEWAY_TOKEN` (32+ characters, set on the app and the gateway). Without it the whole doorway answers 404. A user session cannot use it and it opens nothing else.
+`GET /api/gateway/jobs` leases queued jobs across all clients; `POST /api/gateway/jobs/<company>/<id>/result` reports progress; `POST /api/gateway/responses` records a CBP response.
+
+**Credentials (decision):** the ABI password per client is held only in the gateway's own secret `FTZ_GATEWAY_CREDENTIALS` (`{"acme": {"abi_password": "ABC123"}}`). The app has no field for it, stores nothing and returns nothing; this is stricter than "write-only in the app".
+
+**Job life:** `queued` -> leased -> the gateway reports `sending` BEFORE a batch leaves -> `sent` -> transport answer `acked` / `nak` -> CBP's NF response is recorded against the filing (accepted / rejected / authorized).
+- Failure before anything left (cannot connect): `retry` with back-off (30 s doubling, max 1 h), `failed` after `FTZ_GATEWAY_MAX_ATTEMPTS` (default 6).
+- Crash or lost connection after sending: the job stays `sent`, is never retried by the gateway, is flagged in the app after an hour, and a person re-queues it only after confirming it did not arrive.
+- A job is only handed out for the environment the client has switched on; a PROD job is never leased in test mode. The simulator refuses PROD jobs.
+- Kill switches: `FTZ_EDI_KILL=1` on the app (no jobs handed out, none queued); `FTZ_GATEWAY_PAUSED=1` on the gateway; a client switching its mode off.
+
+**Run it locally (simulator, CERT only):**
+```
+export FTZ_APP_URL=http://127.0.0.1:8214 FTZ_GATEWAY_TOKEN=<same 32+ characters as the app> FTZ_GATEWAY_CREDENTIALS='{"acme":{"abi_password":"ABC123"}}'
+python -m edi_gateway --once     # one pass
+python -m edi_gateway            # keep running (every FTZ_GATEWAY_POLL seconds, default 15)
+```
+`FTZ_GATEWAY_JOURNAL=<file>` keeps the batch-to-client map across restarts so a late CBP response is filed under the right client.
+
+**Not deployed.** Running the simulator in production would only produce fake acknowledgements, so no production gateway deployment exists until the service-center adapter (3b) does. The simulator proves the plumbing, never that CBP will accept a filing.

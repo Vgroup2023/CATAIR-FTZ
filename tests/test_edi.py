@@ -136,6 +136,11 @@ class TestTransmit(EdiBase):
         self.con.execute("UPDATE ft_outbox SET status='acked' WHERE id=?", (job["id"],))
         self.assertIn("already sent and acknowledged", self.err(self.s.edi_transmit, fid, {}))
 
+    def test_a_sent_job_with_no_answer_is_flagged_after_an_hour(self):
+        job = self.s.edi_transmit(self.ready(), {})
+        self.con.execute("UPDATE ft_outbox SET status='sent', sent_at='2000-01-01T00:00:00' WHERE id=?", (job["id"],))
+        self.assertEqual(self.s.edi_state()["stale_sent"], 1)
+
     def test_the_outbox_lists_by_filing(self):
         a = self.ready()
         self.s.edi_transmit(a, {})
