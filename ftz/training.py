@@ -176,7 +176,8 @@ SECTIONS = [
         H3("Read CBP's response"),
         OL("When CBP's NF response arrives from your ABI software or broker, open **CATAIR FT Filing** and press **Paste CBP response…**.",
            "Paste the text. **Read only** decodes it. **Apply to filings** also records it and moves the matching filing to **accepted**, **rejected** or **authorized**.",
-           "For a rejection, the response shows the record CBP found in error. Fix the filing, export again and resubmit.")]},
+           "For a rejection, the response shows the record CBP found in error. Fix the filing, export again and resubmit.",
+           "Each error code in a rejection is shown with CBP's own name and explanation from Appendix P of the FTZ chapter (version 2.4, July 2026). A code the table does not contain is shown exactly as CBP sent it.")]},
 
     {"id": "sop-permits", "title": "8. SOP 3: e216 permits and zone activity", "audience": "Compliance / warehouse", "minutes": 20, "blocks": [
         P("**Purpose:** make sure every manipulation, manufacture, exhibition, destruction or temporary removal happens under an active permit and is recorded."),

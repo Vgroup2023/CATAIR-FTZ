@@ -101,3 +101,17 @@ python -m edi_gateway            # keep running (every FTZ_GATEWAY_POLL seconds,
 `FTZ_GATEWAY_JOURNAL=<file>` keeps the batch-to-client map across restarts so a late CBP response is filed under the right client.
 
 **Not deployed.** Running the simulator in production would only produce fake acknowledgements, so no production gateway deployment exists until the service-center adapter (3b) does. The simulator proves the plumbing, never that CBP will accept a filing.
+
+
+## Specification sources (checked against the PDFs)
+| Document | Version used | Checked |
+|---|---|---|
+| ACE CATAIR FTZ Admission (e214) | 3.1.3, August 2026 (CBP lists it as posted September 14, 2026) | 224 fields match (`tools/verify_catair.py`) |
+| ABI Batch and Block Control | Revision 21, March 7, 2023 (labelled DRAFT, states it is final). Rev. 20 renamed "Remote Preparer" to "Preparer"; labels updated | A, B, Y, Z records: 40 fields match |
+| Appendix P, e214 error codes | 2.4, July 2026 (219 codes) | `tools/make_appendix_p.py --check` |
+
+Facts from revision 21 that the design relies on:
+- FT (admission) and FZ (concurrence / permit to transfer / arrival) are separate application identifier codes, both answered with NF.
+- The A and Z records carry a transmission **date** (MMDDYY) only: no time, and **no test/production indicator**. A batch does not say whether it is a test or live filing; that is decided only by where it is sent. This is why CERT and production are kept apart by environment, endpoint and credentials, never by a field in the batch.
+- FT and FZ are not among the applications that need a National Broker permit or allow Preparer codes, so those envelope fields stay blank.
+- If CBP lists a revision later than 21 (22 or 23), it has not been read yet: obtain that PDF and run `python3 tools/verify_catair.py FTZ.pdf ABI.pdf`.

@@ -6,9 +6,12 @@ know ACE's business rules, so passing it proves the plumbing, never that CBP wil
 
 Behaviour per transaction comes from `scenarios` (one entry used per transaction, then the default "accept"):
   accept | warning | reject | authorize | paperless | hold (no response at all) | garbled (a response that is not 80-character records)
+  reject:004,028   a rejection that lists those Appendix P error codes (CBP's own names come from ftz/appendix_p.py), then the 082 "rejected" message
 """
 import hashlib
 from datetime import datetime
+
+from ftz import appendix_p
 
 FZ_CODES = {"A": "115", "B": "115", "C": "115", "D": "115", "F": "116", "G": "118", "H": "117", "I": "119", "J": "227", "K": "224"}
 SCENARIOS = ("accept", "warning", "reject", "authorize", "paperless", "hold", "garbled")
@@ -89,21 +92,27 @@ class CbpSimulator:
     def _ft(self, l):
         action, zone, yy, ctl, port, firms = l[2], l[3:12].strip(), l[12:14], l[14:22].strip(), l[23:27], l[52:56].strip()
         number = f"{zone}{yy}{ctl}"
-        scenario = self._scenario()
+        scenario, errors = self._scenario(), []
+        if scenario.startswith("reject:"):
+            scenario, errors = "reject", [c for c in scenario[7:].split(",") if c]
         if action == "A" and number in self.admitted and scenario == "accept":
-            scenario = "reject"
+            scenario, errors = "reject", ["002"]
         if scenario in ("accept", "warning", "authorize", "paperless") and action in ("A", "R"):
             self.admitted.add(number)
         disp, mtype, code, text = {
             "accept": ("B1", "02", {"D": "084", "S": "214"}.get(action, "083"), "SIMULATED: ACCEPTED"),
             "warning": ("B2", "03", "", "SIMULATED: ACCEPTED WITH WARNINGS"),
-            "reject": ("B3", "01", "082", "SIMULATED REJECT: " + ("DUPLICATE ADMISSION NUMBER" if number in self.admitted else "DATA ERROR")),
+            "reject": ("B3", "01", "082", "SIMULATED REJECT"),
             "authorize": ("BF", "", "", "SIMULATED: ADMISSION AUTHORIZED"),
             "paperless": ("B4", "", "", "SIMULATED: PAPERLESS ADMISSION"),
             "hold": ("", "", "", ""), "garbled": ("", "", "", "")}[scenario]
         d, t = self._stamp()
         recs = [_line((1, 2, "90"), (3, 3, action), (4, 12, zone), (13, 14, yy), (15, 22, ctl), (23, 26, port), (27, 27, "N")),
                 _line((1, 2, "91"), (3, 5, disp), (6, 8, "1"), (9, 43, number), (44, 49, d), (50, 53, t), (58, 61, firms))]
+        if scenario == "reject":
+            for c in errors:                                                   # one NF95 per error, with CBP's own name for the code
+                known = appendix_p.lookup(c)
+                recs.append(_line((1, 2, "95"), (3, 4, "01"), (5, 7, c), (8, 67, known["name"] if known else "SIMULATED ERROR")))
         if mtype:
             recs.append(_line((1, 2, "95"), (3, 4, mtype), (5, 7, code), (8, 67, text)))
         return scenario, recs

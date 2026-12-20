@@ -5,7 +5,7 @@
     python3 tools/verify_catair.py FTZ_CATAIR.pdf [ABI_Batch_and_Block_Control.pdf]
 
 Compares, for every field of FT10-FT61, FZ10-FZ20, NF90-NF95 and ZD10-ZD61 (and A/B/Y/Z when the second PDF is given): start-end position, length, class and
-M/C/O designation. Exits non-zero on any difference, so run it whenever CBP publishes a new CATAIR version.
+M/C/O designation. Exits non-zero on any difference, so run it whenever CBP publishes a new CATAIR version. (Appendix P, the error codes, has its own tool: tools/make_appendix_p.py --check.)
 Treats the PDFs as untrusted input: it only reads text and table cells.
 """
 import os
