@@ -91,6 +91,15 @@ CREATE TABLE IF NOT EXISTS ft_exports(
 CREATE TABLE IF NOT EXISTS ft_responses(
   id INTEGER PRIMARY KEY, filing_id INTEGER NOT NULL REFERENCES ft_filings(id), ts TEXT, user TEXT, admission_number TEXT, disposition TEXT,
   message_type TEXT, message_code TEXT, outcome TEXT, summary TEXT, raw TEXT);
+CREATE TABLE IF NOT EXISTS ft_outbox(
+  id INTEGER PRIMARY KEY, filing_id INTEGER NOT NULL REFERENCES ft_filings(id), env TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued',
+  attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, batch_ref TEXT, idempotency_key TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL,
+  line_count INTEGER, last_error TEXT, leased_by TEXT, leased_until TEXT, created_by TEXT, created_at TEXT, approved_by TEXT, approved_at TEXT,
+  sent_at TEXT, updated_at TEXT);
+CREATE INDEX IF NOT EXISTS ft_outbox_filing ON ft_outbox(filing_id);
+CREATE TABLE IF NOT EXISTS ft_transmissions(
+  id INTEGER PRIMARY KEY, outbox_id INTEGER NOT NULL REFERENCES ft_outbox(id), ts TEXT, direction TEXT NOT NULL, transport TEXT, sha256 TEXT,
+  size INTEGER, body TEXT);
 CREATE TABLE IF NOT EXISTS documents(
   id INTEGER PRIMARY KEY, entity TEXT NOT NULL, entity_id INTEGER NOT NULL, kind TEXT, filename TEXT NOT NULL, content_type TEXT NOT NULL,
   size INTEGER NOT NULL, sha256 TEXT NOT NULL, content BLOB NOT NULL, note TEXT, uploaded_by TEXT, uploaded_at TEXT,

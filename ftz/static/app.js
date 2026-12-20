@@ -570,7 +570,8 @@ VIEWS.setup = async () => {
         { name: "lines_per_sheet", label: "Lines per 214 / 214A sheet" }, { name: "transit_days_IT", label: "IT transit days" },
         { name: "transit_days_TE", label: "TE transit days" }, { name: "transit_days_IE", label: "IE transit days" }, { name: "expiry_warning_days", label: "Permit expiry warning (days)" },
         { name: "abi_site_code", label: "ABI site code (4) — CATAIR envelope" }, { name: "abi_sender_id", label: "ABI sender ID (3)" }, { name: "abi_office_code", label: "ABI office code (2)" },
-        { name: "abi_filer_code", label: "ABI filer code (3)" }, { name: "abi_port_code", label: "ABI port code (4)" }];
+        { name: "abi_filer_code", label: "ABI filer code (3)" }, { name: "abi_port_code", label: "ABI port code (4)" },
+        { name: "abi_service_center", label: "Service center / VAN (electronic filing)" }];
       const errBox = h("div");
       const form = h("form", {}, h("p", { class: "sub" }, "Transit-day defaults are placeholders — set them to the time limit CBP grants at your port for each mode."),
         h("div", { class: "fields" }, f.map((x) => field(x, s[x.name]))), errBox, h("div", { class: "bar" }, h("button", { class: "primary" }, "Save settings")));

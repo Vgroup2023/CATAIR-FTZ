@@ -23,7 +23,7 @@ TENANT_ROLES = ("admin", "compliance", "warehouse", "accounts", "user", "auditor
 # (path pattern, module). First match wins. "open" = needed by every screen, available to every signed-in role.
 PATHS = [
     (r"^/api/(lookups|dashboard|training)$", "open"), (r"^/training/", "open"),
-    (r"^/api/admissions", "admissions"), (r"^/api/ft(/|$)", "catair"), (r"^/api/inbonds", "inbonds"),
+    (r"^/api/admissions", "admissions"), (r"^/api/edi/mode$", "setup"), (r"^/api/(ft|edi)(/|$)", "catair"), (r"^/api/inbonds", "inbonds"),
     (r"^/api/(permits|activities)", "permits"), (r"^/api/(lots|stock|adjustments|withdrawals)", "inventory"),
     (r"^/api/documents", "documents"), (r"^/api/invoices", "invoices"), (r"^/api/(reports|recon|integrity)", "reports"),
     (r"^/api/audit", "audit"), (r"^/api/(parts|wms|erp-links|tokens)", "integration"), (r"^/api/(settings|zones|parties)", "setup"),

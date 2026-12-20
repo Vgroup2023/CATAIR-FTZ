@@ -64,6 +64,12 @@ def routes():
     add("POST", "/api/wms/receipts", lambda s, m, b, q: s.import_receipts(b))
     add("POST", "/api/wms/inventory", lambda s, m, b, q: s.import_wms_inventory(b))
     # CATAIR FT (Input) filings
+    add("GET", "/api/edi", lambda s, m, b, q: s.edi_state())
+    add("POST", "/api/edi/mode", lambda s, m, b, q: s.edi_set_mode(b))
+    add("GET", "/api/edi/outbox", lambda s, m, b, q: s.edi_outbox(int(q["filing"]) if q.get("filing") else None))
+    add("POST", r"/api/edi/outbox/(\d+)/cancel", lambda s, m, b, q: s.edi_cancel(int(m[1])))
+    add("POST", r"/api/edi/outbox/(\d+)/retry", lambda s, m, b, q: s.edi_retry(int(m[1]), b))
+    add("POST", r"/api/ft/(\d+)/transmit", lambda s, m, b, q: s.edi_transmit(int(m[1]), b))
     add("GET", "/api/ft/spec", lambda s, m, b, q: s.ft_spec())
     add("GET", "/api/ft", lambda s, m, b, q: s.ft_list())
     add("POST", "/api/ft", lambda s, m, b, q: s.ft_save(b))

@@ -212,6 +212,7 @@ function ftEditor() {
       h("span", { id: "ftstatus" }, tag(S.status || "draft")), h("span", { class: "grow" }),
       S.id && S.id && h("button", { onclick: ftResponses }, "CBP responses"), S.id && h("button", { onclick: () => ftResponse(S.id) }, "Paste CBP response…"),
       S.id && h("button", { onclick: ftHistory }, "Export history"),
+      S.id && h("button", { onclick: ftTransmit }, "Transmit…"),
       h("button", { onclick: ftSave }, "Save"), h("button", { class: "primary", onclick: async () => { await ftSave(); if (FT.S.check && FT.S.check.ok) ftExport(); else { FT.tab = "checks"; ftSide(); toast("Fix the problems listed first"); } } }, "Export…")),
     h("div", { class: "ftcols" }, S.kind === "FZ" ? fzForm() : ftForm(), h("div", { class: "card ftsidebox", id: "ftside" })));
   setTimeout(ftSide, 0);
@@ -245,7 +246,7 @@ VIEWS.catair = async () => {
   const list = await get("/api/ft");
   return h("div", {},
     head("CATAIR FT Filing", `Builds the e214 FT (Input) records exactly as the ACE CATAIR Foreign Trade Zone chapter (v${FTSPEC.source.ft.version}, ${FTSPEC.source.ft.date}) defines them: 80-character fixed-width records in the usage-map structure. It prepares the file; it does not transmit it to CBP.`,
-      h("button", { onclick: ftUsageMaps }, "Usage maps"), h("button", { onclick: () => ftResponse(null) }, "Paste CBP response…"), h("button", { onclick: ftFromAdmission }, "Build from an e214…"),
+      h("button", { onclick: ftEdi }, "Electronic filing"), h("button", { onclick: ftUsageMaps }, "Usage maps"), h("button", { onclick: () => ftResponse(null) }, "Paste CBP response…"), h("button", { onclick: ftFromAdmission }, "Build from an e214…"),
       h("button", { onclick: fzBlank }, "+ FZ action (concur · PTT · arrival)"), h("button", { class: "primary", onclick: ftBlank }, "+ Blank FT filing")),
     h("div", { class: "card" }, table([{ h: "Type", f: (r) => tag(r.kind || "FT", "") }, { h: "Admission / bill no.", k: "admission_number" }, { h: "Label", k: "label" },
       { h: "Action", f: (r) => r.kind === "FZ" ? (r.action || "").split(",").map((c) => (FTSPEC.fz.actions[c] || {}).title || c).join("; ") : ({ A: "Add", D: "Delete", R: "Replace", S: "Status change" })[r.action] || r.action || "" },
@@ -359,4 +360,55 @@ function ftDecoded(r) {
 async function ftResponses() {
   const rows = await get(`/api/ft/${FT.S.id}/responses`);
   modal("CBP responses for this filing", table([{ h: "When", k: "ts" }, { h: "By", k: "user" }, { h: "Outcome", f: (r) => tag(r.outcome, OUTCOME[r.outcome]) }, { h: "Disposition", k: "disposition" }, { h: "Code", k: "message_code" }, { h: "What CBP said", k: "summary" }], rows, null, "No CBP response has been recorded yet."));
+}
+
+/* ---------- electronic filing: switch, queue, transmit ---------- */
+const EDI_TAG = { queued: "warn", sent: "warn", acked: "ok", nak: "bad", failed: "bad", canceled: "" };
+function ediOutboxTable(rows, reload) {
+  return table([{ h: "Queued", k: "created_at" }, { h: "By", k: "created_by" }, { h: "Filing", f: (r) => r.label || r.admission_number || `#${r.filing_id}` }, { h: "Environment", f: (r) => tag(r.env, r.env === "PROD" ? "bad" : "warn") },
+    { h: "Status", f: (r) => tag(r.status, EDI_TAG[r.status]) }, { h: "Records", k: "line_count", num: true }, { h: "Note", k: "last_error" },
+    { h: "", f: (r) => h("span", {}, r.status === "queued" ? h("button", { class: "sm", onclick: async () => { if (await act(() => post(`/api/edi/outbox/${r.id}/cancel`), "Canceled")) reload(); } }, "Cancel") : null,
+        ["nak", "failed", "canceled"].includes(r.status) ? h("button", { class: "sm", onclick: async () => { if (await act(() => post(`/api/edi/outbox/${r.id}/retry`, {}), "Queued again")) reload(); } }, "Send again") : null,
+        r.status === "sent" ? h("button", { class: "sm", onclick: async () => { if (confirm("Only continue if CBP or your service center confirmed they did NOT receive this. Send it again?") && await act(() => post(`/api/edi/outbox/${r.id}/retry`, { confirm_not_received: true }), "Queued again")) reload(); } }, "Not received: send again") : null) }],
+    rows, null, "Nothing has been queued yet.");
+}
+async function ftEdi() {
+  const box = h("div");
+  const close = modal("Electronic filing", box);
+  const load = async () => {
+    const [st, jobs] = await Promise.all([get("/api/edi"), get("/api/edi/outbox")]);
+    const filer = h("input", { class: "up", maxlength: 3, placeholder: "Filer code", autocomplete: "off" }), ref = h("input", { placeholder: "CBP sign-off reference", autocomplete: "off" });
+    const setMode = async (mode, extra = {}) => { if (await act(() => post("/api/edi/mode", { mode, ...extra }), "Saved")) load(); };
+    box.replaceChildren(
+      st.killed ? h("div", { class: "alert bad" }, "Electronic filing is paused by the platform operator. Nothing new can be queued.") : null,
+      st.missing.length ? h("div", { class: "alert" }, `Before it can be switched on, complete under Setup → Settings: ${st.missing.join(", ")}.`) : null,
+      h("p", {}, "Mode: ", tag(st.mode.toUpperCase(), st.mode === "prod" ? "bad" : st.mode === "cert" ? "warn" : ""), st.service_center ? `  ·  service center: ${st.service_center}` : "",
+        st.mode === "prod" && st.prod_by ? `  ·  production enabled by ${st.prod_by} on ${st.prod_at.slice(0, 10)} (CBP ref ${st.prod_ref})` : ""),
+      h("p", { class: "sub" }, "CERT is CBP's test environment; production is live filing under your own filer code. Transmitting queues the records. They are sent when your EDI gateway is connected; until then they wait here."),
+      h("div", { class: "bar" }, h("button", { onclick: () => setMode("off") }, "Switch off"), h("button", { onclick: () => setMode("cert") }, "Test (CERT) only")),
+      h("details", {}, h("summary", {}, "Switch on production filing"), h("div", { class: "fields" }, h("label", {}, "Type your filer code to confirm", filer), h("label", {}, "Reference of CBP's written sign-off", ref)),
+        h("div", { class: "bar" }, h("button", { class: "primary", onclick: () => setMode("prod", { confirm_filer: filer.value, signoff_ref: ref.value }) }, "Switch on production"))),
+      h("h3", {}, "Queue"), ediOutboxTable(jobs, load), h("div", { class: "bar" }, h("button", { onclick: () => close() }, "Close")));
+  };
+  try { await load(); } catch (e) { box.replaceChildren(h("div", { class: "alert bad" }, e.message || "Could not load")); }
+}
+async function ftTransmit() {
+  const S = FT.S;
+  await ftSave();
+  if (!(FT.S.check && FT.S.check.ok)) { FT.tab = "checks"; ftSide(); toast("Fix the problems listed first"); return; }
+  const st = await get("/api/edi");
+  const box = h("div"), filer = h("input", { class: "up", maxlength: 3, placeholder: "Filer code", autocomplete: "off" });
+  const close = modal("Transmit filing", box, { narrow: true });
+  const load = async () => {
+    const jobs = await get(`/api/edi/outbox?filing=${S.id}`);
+    box.replaceChildren(
+      st.mode === "off" ? h("div", { class: "alert" }, "Electronic filing is switched off. Use Electronic filing on the filings list to turn it on.") : h("p", {}, "Environment: ", tag(st.mode.toUpperCase(), st.mode === "prod" ? "bad" : "warn")),
+      st.mode === "prod" ? h("div", {}, h("div", { class: "alert bad" }, "This goes to CBP production under your filer code."), h("label", {}, "Type your filer code to confirm", filer)) : null,
+      h("div", { class: "bar" }, h("button", { class: "primary", disabled: st.mode === "off" || null, onclick: async () => {
+        const r = await act(() => post(`/api/ft/${S.id}/transmit`, { confirm_filer: filer.value }), "Queued");
+        if (r) { if (r.duplicate) toast("This is already queued"); load(); }
+      } }, "Queue for transmission"), h("button", { onclick: () => close() }, "Close")),
+      h("h3", {}, "This filing"), ediOutboxTable(jobs, load));
+  };
+  await load();
 }

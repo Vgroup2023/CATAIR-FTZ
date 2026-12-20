@@ -43,7 +43,7 @@ class TestContent(unittest.TestCase):
         for label in ("+ New e214", "Run checks", "Submit to CBP", "Record CBP approval", "Record rejection", "Build CATAIR FT filing", "+ FZ action",
                       "Paste CBP response", "+ New e216 permit", "Activate permit", "+ Record activity", "Record return", "FIFO withdraw", "Adjust on-hand",
                       "+ Issue in-bond", "Depart", "Arrive", "Void", "+ Attach", "+ General document", "Run reconciliation now", "Verify history integrity",
-                      "+ Part", "+ Client connection", "+ New token", "+ New user", "Reset 2FA", "Set up two-factor", "Change password", "Set email", "+ New invoice", "Invoice settings", "Issue invoice", "Record payment", "Void invoice", "Copy to new draft", "Print / PDF", "Save draft"):
+                      "+ Part", "+ Client connection", "+ New token", "+ New user", "Reset 2FA", "Set up two-factor", "Change password", "Set email", "+ New invoice", "Invoice settings", "Issue invoice", "Record payment", "Void invoice", "Copy to new draft", "Print / PDF", "Save draft", "Electronic filing", "Transmit…", "Queue for transmission", "Switch on production", "Send again"):
             self.assertIn(label, code, f"the guide names a button the app does not have: {label}")
 
     def test_structure(self):
