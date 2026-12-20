@@ -3,8 +3,9 @@
 Source of truth for every position, length, class and designation below:
   * "ACE CATAIR Foreign Trade Zone Admission (e214)", Version 3.1.3, August 2026, Pub # 0875-0419
     (pdf sha256 87d7b1df09223aae6c8572ba159755b2e034d09d4bec48d5dbb991546ef9ef8c)
-  * "ABI Batch and Block Control" (A/B/Y/Z records), version 19, 19 Oct 2021, marked DRAFT by CBP
-    (pdf sha256 146d9c7906d46b6d0a0708db7294f6043aa6766b4d4a093b5963a8fd7f6a6e3d)
+  * "ABI Batch and Block Control" (A/B/Y/Z records), revision 21, March 7, 2023 (CBP labels it DRAFT but states it is final), Pub # 0875-0419
+    (pdf sha256 0d155cad593dabfa0345f369bd13cb72ef68a91e9701d418d7138832ec835255). Revision 20 renamed "Remote Preparer" to "Preparer".
+  * "Appendix P - e214 FTZ Admission Error Codes", Version 2.4, July 2026 -> ftz/appendix_p.py, built by tools/make_appendix_p.py
 `tools/verify_catair.py` re-checks this table against the CBP PDF, so a new CATAIR version is a diff, not a surprise.
 
 This module only *prepares* the fixed-width 80-character records. It does not transmit anything to CBP.
@@ -14,11 +15,14 @@ import string
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from . import appendix_p
+
 SOURCE = {
     "ft": {"title": "ACE CATAIR Foreign Trade Zone Admission (e214)", "version": "3.1.3", "date": "August 2026", "pub": "0875-0419"},
-    "envelope": {"title": "ACE CATAIR ABI Batch and Block Control", "version": "19", "date": "October 19, 2021 (CBP draft)",
+    "envelope": {"title": "ACE CATAIR ABI Batch and Block Control", "version": "21", "date": "March 7, 2023 (CBP draft label; the document states it is final)",
                  "pub": "0875-0419"},
 }
+SOURCE["appendix_p"] = {k: appendix_p.SOURCE[k] for k in ("title", "version", "date", "pub")}
 RECORD_LEN = 80
 APP_ID = "FT"
 
@@ -141,13 +145,13 @@ ENVELOPE = {
           _fill(28, 37), _f("office", "Sender/Receiver Office Code", 38, 39, "AN", "C"), _fill(40, 59),
           _f("user_text", "Transmitter's User Data Text", 60, 80, "X", "O")],
     "B": [_f("_id", "Control Identifier", 1, 1, "A", "M", fixed="B"), _fill(2, 3), _f("port", "Processing District/Port Code", 4, 7, "AN", "M"),
-          _f("filer", "Filer Code", 8, 10, "AN", "M"), _f("app", "Application Identifier Code", 11, 12, "AN", "M", fixed=APP_ID), _fill(13, 44),
+          _f("filer", "Processing Filer Code", 8, 10, "AN", "M"), _f("app", "Application Identifier Code", 11, 12, "AN", "M", fixed=APP_ID), _fill(13, 44),
           _f("office", "Processing Filer Office Code", 45, 46, "AN", "C"),
-          _f("rp_port", "Remote Preparer District/Port Code", 47, 50, "AN", "C"), _f("rp_filer", "Remote Preparer Filer Code", 51, 53, "AN", "C"),
-          _f("rp_office", "Remote Preparer Office Code", 54, 55, "AN", "C"), _f("rp_flag", "Remotely Filed Indicator", 56, 56, "AN", "C"),
+          _f("rp_port", "Preparer District/Port Code", 47, 50, "AN", "C"), _f("rp_filer", "Preparer Filer Code", 51, 53, "AN", "C"),
+          _f("rp_office", "Preparer Office Code", 54, 55, "AN", "C"), _f("rp_flag", "Preparer Indicator", 56, 56, "AN", "C"),
           _fill(57, 59), _f("user_text", "Filer's User Data Text", 60, 80, "X", "O")],
     "Y": [_f("_id", "Control Identifier", 1, 1, "A", "M", fixed="Y"), _fill(2, 3), _f("port", "Processing District/Port Code", 4, 7, "AN", "M"),
-          _f("filer", "Filer Code", 8, 10, "AN", "M"), _f("app", "Application Identifier Code", 11, 12, "AN", "M", fixed=APP_ID), _fill(13, 44),
+          _f("filer", "Processing Filer Code", 8, 10, "AN", "M"), _f("app", "Application Identifier Code", 11, 12, "AN", "M", fixed=APP_ID), _fill(13, 44),
           _f("office", "Processing Filer Office Code", 45, 46, "AN", "C"), _f(None, "Filler", 47, 80, "S", "C")],
     "Z": [_f("_id", "Control Identifier", 1, 1, "A", "M", fixed="Z"), _f("site", "Sender/Receiver Site Code", 2, 5, "AN", "M"),
           _f("sender", "Sender/Receiver ID Code", 6, 8, "AN", "M"), _fill(9, 14), _f("date", "Transmission Date", 15, 20, "D", "C"), _fill(21, 37),

@@ -9,7 +9,7 @@ Like catair.py this only prepares and reads 80-character records; it never trans
 """
 import re
 
-from . import catair
+from . import appendix_p, catair
 from .catair import RECORD_LEN, Ctx, _ctl, _f, _fill, add, blank, ccyymmdd, check_count, finish, ior_check, s, up
 
 # ----------------------------------------------------------------------------------------------- FZ input layouts
@@ -328,8 +328,10 @@ def parse_output(text, kind="auto"):
                 cur["refs"].append({"qualifier": v["Reference Identifier Qualifier"], "id": v["Reference Identifier"], "flight": v["Flight Number"],
                                     "carrier": v["Airline Carrier Code of Importing Carrier"], "date": v["Scheduled Date of Arrival"]})
             if rid == "NF95":
-                cur["messages"].append({"type": v["Narrative Message Type Code"], "type_text": NARRATIVE.get(v["Narrative Message Type Code"], ""),
-                                        "code": v["Error Code (Message Code)"], "text": v["Remarks"]})
+                mtype, mcode = v["Narrative Message Type Code"], v["Error Code (Message Code)"]
+                known = appendix_p.lookup(mcode) if mtype in ("01", "03") else None            # CBP's own wording for rejections and warnings
+                cur["messages"].append({"type": mtype, "type_text": NARRATIVE.get(mtype, ""), "code": mcode, "text": v["Remarks"],
+                                        "name": known["name"] if known else "", "meaning": known["description"] if known else ""})
         elif kind == "zd" and cid in ZD_IDS:
             rid = ZD_IDS[cid]
             records.append(decode_line(line, ZD_LAYOUT["ZD" + cid], "ZD" + cid))
@@ -365,6 +367,12 @@ def classify(res):
         text = hit[0]
         if msgs and msgs[0]["text"]:
             text += ": " + msgs[0]["text"]
+        detail = next((m for m in msgs if m["type"] in ("01", "03") and m.get("meaning")), None)
+        if detail and detail["meaning"].lower() not in text.lower():
+            text += f" ({detail['code']} {detail['name']}: {detail['meaning']})"
+        more = [m["code"] for m in msgs if m["type"] == "01" and m["code"] not in ("", "082", "120") and m is not detail and m is not msgs[0]]
+        if more:
+            text += f" (+{len(more)} more error code(s): {', '.join(more[:8])})"
         return hit[1], text
     if msgs:
         return {"01": "rejected", "02": "accepted", "03": "warning"}.get(mtype, "info"), msgs[0]["text"] or "CBP message"
