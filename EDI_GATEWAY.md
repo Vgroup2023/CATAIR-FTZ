@@ -1,0 +1,78 @@
+# EDI gateway: design spec (phase 1)
+
+Status: **draft for approval. No code has been written for this.**
+
+## Decisions already made
+- Each client files under **its own filer code** (self-filing). The vendor never files on a client's behalf and never holds a filer code.
+- First transport: **Service Center / VAN**. A direct MQ/VPN adapter may follow later; the gateway keeps transports swappable.
+- CBP onboarding has **not started**. Phases that need CBP access are blocked until it does (see the checklist below).
+
+## What exists today
+- `ftz/catair.py`, `catair_fz.py`: build the 80-character FT/FZ records and the A/B/Y/Z envelope.
+- `ftz/ftfiling.py`: filings (`ft_filings`), exports (`ft_exports`), pasted-in responses (`ft_responses`), status ranks `draft < ready < exported < rejected < accepted < authorized`.
+- The ABI password is typed per download and never stored. Automated filing needs it stored (see Secrets).
+
+## Components
+1. **App tier** (existing service). Owns warehouse logic and filings. Gains a Transmit action that writes to an outbox. It never connects to CBP or to a service center.
+2. **EDI gateway** (new, separate deploy). Serializes, wraps, transmits, parses ACK/NAK, retries. One process serves all clients but handles each job under exactly that client's profile.
+3. **Transport adapters** (inside the gateway): `loopback` (tests), `service_center` (first real one), `mq_vpn` (later).
+
+## Data model (per client database)
+- `ft_outbox(id, filing_id, export_id, env, status, attempts, next_attempt_at, batch_ref, idempotency_key UNIQUE, last_error, created_by, created_at, approved_by, approved_at, sent_at)`
+  - `env` is `CERT` or `PROD`. `status`: `queued`, `sent`, `acked`, `nak`, `failed`, `canceled`.
+- `ft_transmissions(id, outbox_id, ts, direction, transport, sha256, size, body)`: immutable copy of what went out and what came back.
+- `ft_responses` (existing): decoded CBP responses, keyed to the filing. The gateway posts raw responses; the existing decoder updates the status.
+- Filer profile (extends the existing `abi_*` settings): filer code, sender id, site code, office, port, service-center name, `env_enabled` (CERT / PROD), `prod_approved_by/at`.
+- Audit entry on every enqueue, approval, cancel, retry and response.
+
+## Status flow
+`ready` -> (Transmit) -> outbox `queued` -> `sent` -> transport ACK -> CBP response -> `accepted` / `rejected` / `authorized`.
+A NAK or transport failure leaves the filing `ready` with the reason shown. It is never silently resent.
+
+## Safety rules
+- **Idempotency:** one `idempotency_key` per filing export. A duplicate Transmit returns the existing outbox row.
+- **No auto-resend after an ambiguous result** (sent, no ACK): the user must check and confirm.
+- **CERT and PROD are separate:** different credentials, different endpoints, a visible banner, and a CERT filing can never be routed to PROD.
+- **Production needs approval:** a client's first PROD transmission needs an admin to enable `PROD` for that client, then a per-filing confirmation by a compliance or admin user.
+- **Kill switches:** global (vendor) and per client.
+- **Client isolation:** a job is processed with one client's profile and credentials only. Tests must prove client A's job can never use client B's filer code.
+
+## Gateway to app interface
+- Gateway authenticates with a dedicated per-environment machine credential (not a user token).
+- `GET /api/gateway/jobs?limit=n` returns queued jobs across clients (client slug, outbox id, record file, profile reference). Marks them leased with a timeout.
+- `POST /api/gateway/jobs/<id>/result` sends transport outcome and any CBP response text. The app stores it and runs the existing decoder.
+- All calls audited; leases expire so a crashed gateway never loses a job.
+
+## Secrets
+- Service-center credentials and any certificates are stored **encrypted**, with a key held outside the database (Fly secret for the gateway only). The app can write them but never read them back; the UI shows only "set / not set".
+- Never logged, never in backups in plain form.
+
+## Phases and what blocks them
+| Phase | Needs CBP / service center? |
+|---|---|
+| 2 App: outbox, profile, UI, approvals | No |
+| 3 Gateway + loopback transport | No |
+| 4 Offline CBP simulator, fault-injection tests | No |
+| 3b Service-center adapter | **Yes**: their message format, connection details, test account |
+| 5 CERT testing | **Yes**: CBP Client Representative, CERT access |
+| 6/7 Pilot, general availability | **Yes**: CBP sign-off |
+
+## CBP and service-center onboarding checklist (for each client)
+Ask CBP / the Client Representative:
+1. Is the client's filer code already authorized for **FTZ (FT/FZ) filing** in ACE, and are we onboarded for CERT?
+2. Which ACE CATAIR FTZ and ABI Batch/Block Control versions are current? (Our envelope source is a 2021 CBP draft.)
+3. What is the CERT test script for FTZ admissions, corrections, deletions and FZ messages?
+4. Is a Service Center/VAN accepted for this filer, and who are the approved ones?
+
+Ask the service center:
+1. Do they support the FT/FZ application identifiers and ABI batch control?
+2. How do we submit (protocol, endpoint, authentication) and how do responses come back (push, pull, polling)?
+3. Pricing, test account, support hours.
+4. How are the ACK and CBP application responses delimited, so the parser can split them?
+
+Each client supplies: filer code, sender id / site code, office and port codes, ACE portal access, and an approved contact.
+
+## Open items to settle before phase 3b
+- The service center chosen (determines the adapter).
+- Whether the client or we hold the service-center account.
+- Current CATAIR/ABI versions from CBP.
