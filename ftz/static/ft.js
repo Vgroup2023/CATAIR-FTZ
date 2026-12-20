@@ -381,6 +381,7 @@ async function ftEdi() {
     const setMode = async (mode, extra = {}) => { if (await act(() => post("/api/edi/mode", { mode, ...extra }), "Saved")) load(); };
     box.replaceChildren(
       st.killed ? h("div", { class: "alert bad" }, "Electronic filing is paused by the platform operator. Nothing new can be queued.") : null,
+      st.stale_sent ? h("div", { class: "alert bad" }, `${st.stale_sent} transmission(s) were sent and have had no answer for over an hour. Check with your service center. If one did NOT arrive, use "Not received: send again" in the queue below.`) : null,
       st.missing.length ? h("div", { class: "alert" }, `Before it can be switched on, complete under Setup → Settings: ${st.missing.join(", ")}.`) : null,
       h("p", {}, "Mode: ", tag(st.mode.toUpperCase(), st.mode === "prod" ? "bad" : st.mode === "cert" ? "warn" : ""), st.service_center ? `  ·  service center: ${st.service_center}` : "",
         st.mode === "prod" && st.prod_by ? `  ·  production enabled by ${st.prod_by} on ${st.prod_at.slice(0, 10)} (CBP ref ${st.prod_ref})` : ""),

@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from . import access, auth, db, integration, invoices, pgcompat, rules, tenancy, training
+from . import access, auth, db, gateway_api, integration, invoices, pgcompat, rules, tenancy, training
 from . import recon
 from .auth import LIMITS
 from .db import audit, one, rows
@@ -548,6 +548,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static(path + ".html")
             con = db.connect_platform()
             tcons = []
+            if path.startswith("/api/gateway/"):                  # the EDI gateway's own credential; never a user session
+                try:
+                    return self.json(200, gateway_api.handle(con, method, path, body, query, self.headers.get("Authorization")))
+                finally:
+                    con.close()
 
             def open_tenant():                                   # a client's database is opened only when its own data is needed
                 if not tcons:
