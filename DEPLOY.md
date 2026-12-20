@@ -68,3 +68,8 @@ Set the IT/TE/IE transit days for your port (Setup → Settings), use strong uni
 | `FTZ_PLATFORM_DB`, `FTZ_TENANT_DIR` | SQLite only: where the platform database and the clients' database files live (default: next to `FTZ_DB`). |
 
 See SAAS.md for onboarding clients and for upgrading an existing PostgreSQL deployment.
+
+## Electronic filing tables (EDI gateway phase 2)
+This release adds `ft_outbox` and `ft_transmissions` to every client database. On SQLite they are created at start-up. On PostgreSQL with `FTZ_SKIP_DDL=1`,
+apply the regenerated `supabase/migrations/20261211000000_platform.sql` tenant DDL, then run `SELECT platform.migrate_tenants();` as the database owner.
+Electronic filing is **off** for every client until an admin switches it on. Set `FTZ_EDI_KILL=1` on the app to stop any new job being queued, for every client.

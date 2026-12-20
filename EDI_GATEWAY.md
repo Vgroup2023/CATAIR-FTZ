@@ -1,6 +1,7 @@
 # EDI gateway: design spec (phase 1)
 
-Status: **draft for approval. No code has been written for this.**
+Status: spec approved and merged. **Phase 2 (app side) is built**: outbox, CERT/PROD switch, approvals, queue screens (`ftz/edi.py`, `tests/test_edi.py`).
+Nothing is sent to CBP yet: queued jobs wait for the gateway (phase 3). New tables `ft_outbox` and `ft_transmissions` need the updated tenant DDL applied to each production client (see DEPLOY.md).
 
 ## Decisions already made
 - Each client files under **its own filer code** (self-filing). The vendor never files on a client's behalf and never holds a filer code.

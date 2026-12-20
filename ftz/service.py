@@ -6,6 +6,7 @@ from . import rules
 from .common import ApiError, need, pick, proportional, r4, round_q  # noqa: F401  (re-exported for other modules)
 from .db import MOVE_FIELDS, audit, chain_hash, last_hash, next_no, now, one, rows
 from .documents import DocumentsMixin
+from .edi import EdiMixin
 from .ftfiling import FtFilingMixin
 from .integration import IntegrationMixin
 from .invoices import InvoicesMixin
@@ -14,7 +15,7 @@ from .recon import ReconMixin
 EPS = 1e-4
 
 
-class Service(IntegrationMixin, ReconMixin, FtFilingMixin, DocumentsMixin, InvoicesMixin):
+class Service(EdiMixin, IntegrationMixin, ReconMixin, FtFilingMixin, DocumentsMixin, InvoicesMixin):
     def __init__(self, con, user="unknown"):
         self.con, self.user = con, user or "unknown"
 
@@ -25,6 +26,7 @@ class Service(IntegrationMixin, ReconMixin, FtFilingMixin, DocumentsMixin, Invoi
     def set_settings(self, data):
         for k, v in data.items():
             need(k in rules.DEFAULT_SETTINGS, f"unknown setting {k}")
+            need(not k.startswith("edi_"), "electronic filing is switched on or off under CATAIR FT Filing → Electronic filing")
             if k in rules.TEXT_SETTINGS:
                 v = str(v or "").strip().upper()
                 rx, what = rules.TEXT_SETTINGS[k]
